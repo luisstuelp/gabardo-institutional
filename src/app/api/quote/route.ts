@@ -4,6 +4,7 @@ import path from 'path';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/min';
 
 import { createServerSupabaseClient } from '@/integrations/supabase/server';
+import type { Json } from '@/integrations/supabase/type';
 import { readJsonBodyWithLimit, RequestBodyTooLargeError } from '@/lib/apiRateLimit';
 
 const GABARDO_LOGO_WHITE_CID = 'gabardo-logo-white';
@@ -120,17 +121,17 @@ async function persistQuote(data: QuoteFormData) {
     raw_data: data,
   };
 
-  const { data: inserted, error } = await supabase
-    .from('quotes')
-    .insert(payload)
-    .select('id, status, created_at')
-    .single();
+  const { data: inserted, error } = await supabase.rpc('create_quote_request', { p_quote: payload as Json });
 
   if (error) {
     throw error;
   }
 
-  return inserted;
+  if (!inserted || typeof inserted !== 'object' || Array.isArray(inserted)) {
+    throw new Error('Quote insert function returned an invalid result.');
+  }
+
+  return inserted as { id: string; status: string; created_at: string };
 }
 
 function validate(data: QuoteFormData): ValidationResult {

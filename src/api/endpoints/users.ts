@@ -19,34 +19,35 @@ export async function getUsers(): Promise<ApiResponse<AdminUser[]>> {
     logger.info('Fetching users');
 
     return client.query<AdminUser[]>('getUsers', async () => {
-        const supabase = client.getSupabaseClient();
+        const response = await fetch('/api/admin/users', { cache: 'no-store' });
+        const result = (await response.json().catch(() => ({}))) as {
+            users?: Array<{
+                id: string;
+                email: string | null;
+                phone: string | null;
+                created_at: string | null;
+                role: 'admin' | 'user';
+            }>;
+            error?: string;
+        };
 
-        // These tables both reference auth.users, but there is no direct
-        // foreign key between user_profiles and user_roles for PostgREST to embed.
-        const [profilesResult, rolesResult] = await Promise.all([
-            supabase
-                .from('user_profiles')
-                .select('*')
-                .order('created_at', { ascending: false }),
-            supabase
-                .from('user_roles')
-                .select('user_id, role'),
-        ]);
-
-        if (profilesResult.error) return { data: null, error: profilesResult.error };
-        if (rolesResult.error) return { data: null, error: rolesResult.error };
-
-        const rolesByUserId = new Map<string, AppRole>();
-        for (const roleRow of rolesResult.data ?? []) {
-            const currentRole = rolesByUserId.get(roleRow.user_id);
-            if (!currentRole || roleRow.role === 'admin') {
-                rolesByUserId.set(roleRow.user_id, roleRow.role as AppRole);
-            }
+        if (!response.ok) {
+            return {
+                data: null,
+                error: { message: result.error ?? 'Não foi possível carregar os usuários.', code: String(response.status) },
+            };
         }
 
-        const adminUsers: AdminUser[] = (profilesResult.data ?? []).map((profile) => ({
-            ...profile,
-            role: rolesByUserId.get(profile.user_id) ?? 'user',
+        const adminUsers: AdminUser[] = (result.users ?? []).map((user) => ({
+            id: user.id,
+            user_id: user.id,
+            full_name: null,
+            phone: user.phone,
+            email: user.email,
+            avatar_url: null,
+            created_at: user.created_at ?? '',
+            updated_at: user.created_at ?? '',
+            role: user.role as AppRole,
         }));
 
         return { data: adminUsers, error: null };

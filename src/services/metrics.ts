@@ -1,7 +1,5 @@
-import { supabase } from '@/integrations/supabase/client';
 import type { Tables } from '@/integrations/supabase/type';
 import type { MetricsEvent } from '@/lib/metrics';
-import type { PostgrestError } from '@supabase/supabase-js';
 
 export type PostMetricRecord = Tables<'post_metrics'> & {
   posts?: Pick<Tables<'posts'>, 'title' | 'slug'> | null;
@@ -45,99 +43,49 @@ export type PageMetricRecord = {
   updated_at: string;
 };
 
-type SupabaseQueryResult<T> = Promise<{ data: T | null; error: PostgrestError | null }>;
+async function requestMetrics<T>(body: Record<string, unknown>): Promise<T> {
+  const response = await fetch('/api/admin/metrics', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    cache: 'no-store',
+    body: JSON.stringify(body),
+  });
 
-interface SupabaseExtendedClient {
-  from<T>(table: string): {
-    select(columns: string): {
-      order(column: string, options?: { ascending?: boolean }): SupabaseQueryResult<T[]>;
-    };
-  };
-  rpc<T>(fn: string, params: Record<string, unknown>): SupabaseQueryResult<T>;
-}
-
-const client = supabase;
-const extendedClient = supabase as unknown as SupabaseExtendedClient;
-
-export async function fetchPostMetrics() {
-  const { data, error } = await client
-    .from('post_metrics')
-    .select('*, posts (title, slug)')
-    .order('views', { ascending: false });
-
-  if (error) {
-    throw error;
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ error: 'Erro desconhecido' }));
+    throw new Error(typeof error.error === 'string' ? error.error : 'N\u00e3o foi poss\u00edvel carregar as m\u00e9tricas.');
   }
 
-  return data as PostMetricRecord[];
+  const result = (await response.json()) as { data?: T };
+  return result.data ?? ([] as T);
+}
+
+export async function fetchPostMetrics() {
+  return requestMetrics<PostMetricRecord[]>({ type: 'posts' });
 }
 
 export async function fetchPageMetrics() {
-  const { data, error } = await extendedClient
-    .from<PageMetricRecord>('page_metrics')
-    .select('*')
-    .order('views', { ascending: false });
-
-  if (error) {
-    throw error;
-  }
-
-  return (data ?? []) as PageMetricRecord[];
+  return requestMetrics<PageMetricRecord[]>({ type: 'pages' });
 }
 
 export async function fetchMidiaMetrics() {
-  const { data, error } = await supabase
-    .from('midia_metrics')
-    .select('*, midia (title, url)')
-    .order('views', { ascending: false });
-
-  if (error) {
-    throw error;
-  }
-
-  return data as MidiaMetricRecord[];
+  return requestMetrics<MidiaMetricRecord[]>({ type: 'midia' });
 }
 
 export async function fetchQuoteMetrics() {
-  const { data, error } = await supabase
-    .from('quotes')
-    .select('status, created_at')
-    .order('created_at', { ascending: false });
-
-  if (error) {
-    throw error;
-  }
-
-  return data ?? [];
+  return requestMetrics<Array<Pick<Tables<'quotes'>, 'status' | 'created_at'>>>({ type: 'quotes' });
 }
 
 export async function fetchMetricsTimeseries(filters: MetricsOverviewFilters) {
-  const { data, error } = await extendedClient.rpc<MetricsTimeseriesPoint[]>('get_metrics_timeseries', {
-    start_date: filters.startDate,
-    end_date: filters.endDate,
-    metric_filter: filters.metric,
-    content_filter: filters.contentType,
-    content_ids: filters.contentIds ?? null,
-  });
-
-  if (error) {
-    throw error;
-  }
-
-  return (data ?? []) as MetricsTimeseriesPoint[];
+  return requestMetrics<MetricsTimeseriesPoint[]>({ type: 'timeseries', ...filters });
 }
 
 export async function fetchMetricsSummary(startDate: string, endDate: string, filters: MetricsSummaryFilters = {}) {
-  const { data, error } = await extendedClient.rpc<MetricsSummaryRow[]>('get_metrics_summary', {
-    start_date: startDate,
-    end_date: endDate,
-    content_filter: filters.contentType ?? 'all',
-    content_ids: filters.contentIds ?? null,
+  return requestMetrics<MetricsSummaryRow[]>({
+    type: 'summary',
+    startDate,
+    endDate,
+    contentType: filters.contentType ?? 'all',
+    contentIds: filters.contentIds,
   });
-
-  if (error) {
-    throw error;
-  }
-
-  return (data ?? []) as MetricsSummaryRow[];
 }

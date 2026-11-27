@@ -65,6 +65,105 @@ export type Database = {
         }
         Relationships: []
       }
+      contact_messages: {
+        Row: {
+          id: string
+          created_at: string
+          updated_at: string
+          status: Database['public']['Enums']['contact_status']
+          name: string
+          email: string
+          phone: string | null
+          company: string | null
+          sector: string | null
+          interest: string | null
+          subject: string
+          message: string
+          privacy_accepted: boolean
+          raw_data: Json
+        }
+        Insert: {
+          id?: string
+          created_at?: string
+          updated_at?: string
+          status?: Database['public']['Enums']['contact_status']
+          name: string
+          email: string
+          phone?: string | null
+          company?: string | null
+          sector?: string | null
+          interest?: string | null
+          subject: string
+          message: string
+          privacy_accepted?: boolean
+          raw_data?: Json
+        }
+        Update: {
+          id?: string
+          created_at?: string
+          updated_at?: string
+          status?: Database['public']['Enums']['contact_status']
+          name?: string
+          email?: string
+          phone?: string | null
+          company?: string | null
+          sector?: string | null
+          interest?: string | null
+          subject?: string
+          message?: string
+          privacy_accepted?: boolean
+          raw_data?: Json
+        }
+        Relationships: []
+      }
+      job_applications: {
+        Row: {
+          id: string
+          name: string
+          email: string
+          phone: string | null
+          position_interest: string | null
+          message: string | null
+          resume_filename: string
+          resume_size_bytes: number | null
+          privacy_accepted: boolean | null
+          status: string | null
+          created_at: string | null
+          updated_at: string | null
+          raw_data: Json | null
+        }
+        Insert: {
+          id?: string
+          name: string
+          email: string
+          phone?: string | null
+          position_interest?: string | null
+          message?: string | null
+          resume_filename: string
+          resume_size_bytes?: number | null
+          privacy_accepted?: boolean | null
+          status?: string | null
+          created_at?: string | null
+          updated_at?: string | null
+          raw_data?: Json | null
+        }
+        Update: {
+          id?: string
+          name?: string
+          email?: string
+          phone?: string | null
+          position_interest?: string | null
+          message?: string | null
+          resume_filename?: string
+          resume_size_bytes?: number | null
+          privacy_accepted?: boolean | null
+          status?: string | null
+          created_at?: string | null
+          updated_at?: string | null
+          raw_data?: Json | null
+        }
+        Relationships: []
+      }
       midia_metrics: {
         Row: {
           id: string
@@ -355,6 +454,66 @@ export type Database = {
       }
     }
     Functions: {
+      create_quote_request: {
+        Args: { p_quote: Json }
+        Returns: Json
+      }
+      admin_list_quotes: {
+        Args: { p_status?: Database['public']['Enums']['quote_status'] | null }
+        Returns: Database['public']['Tables']['quotes']['Row'][]
+      }
+      admin_get_quote: {
+        Args: { p_id: string }
+        Returns: Database['public']['Tables']['quotes']['Row'][]
+      }
+      admin_update_quote_status: {
+        Args: { p_id: string; p_status: Database['public']['Enums']['quote_status'] }
+        Returns: Database['public']['Tables']['quotes']['Row'][]
+      }
+      admin_delete_quote: {
+        Args: { p_id: string }
+        Returns: boolean
+      }
+      admin_get_quote_metrics: { Args: Record<PropertyKey, never>; Returns: Json }
+      admin_get_post_metrics: { Args: Record<PropertyKey, never>; Returns: Json }
+      admin_get_midia_metrics: { Args: Record<PropertyKey, never>; Returns: Json }
+      admin_get_page_metrics: { Args: Record<PropertyKey, never>; Returns: Json }
+      admin_search_audit_logs: {
+        Args: {
+          p_action?: string | null
+          p_actor?: string | null
+          p_search?: string | null
+          p_from?: string | null
+          p_to?: string | null
+          p_limit?: number
+          p_offset?: number
+        }
+        Returns: Json
+      }
+      get_metrics_summary: {
+        Args: {
+          start_date: string
+          end_date: string
+          content_filter?: string
+          content_ids?: string[] | null
+        }
+        Returns: {
+          metric_type: string
+          content_type: string
+          total: number
+          unique_contents: number
+        }[]
+      }
+      get_metrics_timeseries: {
+        Args: {
+          start_date: string
+          end_date: string
+          metric_filter?: string
+          content_filter?: string
+          content_ids?: string[] | null
+        }
+        Returns: { event_date: string; total: number }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -363,9 +522,11 @@ export type Database = {
         Returns: boolean
       }
       is_admin: { Args: never; Returns: boolean }
+      increment_page_metric: { Args: { content_id: string; metric_type: string }; Returns: undefined }
     }
     Enums: {
       app_role: "admin" | "moderator" | "user"
+      contact_status: "new" | "in_progress" | "completed" | "archived"
       quote_status: "new" | "in_progress" | "completed" | "archived"
     }
     CompositeTypes: {

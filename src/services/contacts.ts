@@ -1,6 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { supabase } from '@/integrations/supabase/client';
-
 export type ContactStatus = 'new' | 'in_progress' | 'completed' | 'archived';
 
 export interface ContactMessageRecord {
@@ -20,54 +17,37 @@ export interface ContactMessageRecord {
   raw_data: Record<string, unknown>;
 }
 
-const TABLE = 'contact_messages';
-const client = supabase as any;
+async function readError(response: Response, fallback: string) {
+  const error = await response.json().catch(() => ({ error: fallback }));
+  return new Error(typeof error.error === 'string' ? error.error : fallback);
+}
 
 export async function fetchContacts(status?: ContactStatus) {
-  let query = client.from(TABLE).select('*').order('created_at', { ascending: false });
-
-  if (status) {
-    query = query.eq('status', status);
-  }
-
-  const { data, error } = await query;
-
-  if (error) {
-    throw error;
-  }
-
-  return (data ?? []) as ContactMessageRecord[];
+  const params = new URLSearchParams();
+  if (status) params.set('status', status);
+  const response = await fetch(`/api/admin/contacts${params.size ? `?${params.toString()}` : ''}`, { cache: 'no-store' });
+  if (!response.ok) throw await readError(response, 'N\u00e3o foi poss\u00edvel carregar as mensagens de contato.');
+  const data = (await response.json()) as { contacts?: ContactMessageRecord[] };
+  return data.contacts ?? [];
 }
 
 export async function fetchContactById(id: string) {
-  const { data, error } = await client.from(TABLE).select('*').eq('id', id).single();
-
-  if (error) {
-    throw error;
-  }
-
-  return data as ContactMessageRecord;
+  const response = await fetch(`/api/admin/contacts/${encodeURIComponent(id)}`, { cache: 'no-store' });
+  if (!response.ok) throw await readError(response, 'N\u00e3o foi poss\u00edvel carregar a mensagem.');
+  return (await response.json()) as ContactMessageRecord;
 }
 
 export async function updateContactStatus(id: string, status: ContactStatus) {
-  const { data, error } = await client
-    .from(TABLE)
-    .update({ status })
-    .eq('id', id)
-    .select()
-    .single();
-
-  if (error) {
-    throw error;
-  }
-
-  return data as ContactMessageRecord;
+  const response = await fetch(`/api/admin/contacts/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status }),
+  });
+  if (!response.ok) throw await readError(response, 'N\u00e3o foi poss\u00edvel atualizar a mensagem.');
+  return (await response.json()) as ContactMessageRecord;
 }
 
 export async function deleteContact(id: string) {
-  const { error } = await client.from(TABLE).delete().eq('id', id);
-
-  if (error) {
-    throw error;
-  }
+  const response = await fetch(`/api/admin/contacts/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  if (!response.ok) throw await readError(response, 'N\u00e3o foi poss\u00edvel excluir a mensagem.');
 }

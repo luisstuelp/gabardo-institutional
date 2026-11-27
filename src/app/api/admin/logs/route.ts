@@ -4,30 +4,31 @@ import { requireAdminSession } from '@/lib/adminAccess';
 
 const DEFAULT_PER_PAGE = 50;
 const MAX_PER_PAGE = 100;
+const MAX_PAGE = 100_001;
 
 function clampPerPage(value: number): number {
-  if (Number.isNaN(value) || value <= 0) {
+  if (!Number.isFinite(value) || value <= 0) {
     return DEFAULT_PER_PAGE;
   }
 
-  return Math.min(value, MAX_PER_PAGE);
+  return Math.min(Math.max(Math.floor(value), 1), MAX_PER_PAGE);
 }
 
 function parsePage(value: number): number {
-  if (Number.isNaN(value) || value < 1) {
+  if (!Number.isFinite(value) || value < 1) {
     return 1;
   }
 
-  return Math.floor(value);
+  return Math.min(Math.floor(value), MAX_PAGE);
 }
 
-function isValidISODate(value: string | null): value is string {
-  if (!value) {
-    return false;
+function parseDate(value: string | null): string | null {
+  if (!value || value.length > 64) {
+    return null;
   }
 
-  const date = new Date(value);
-  return Number.isFinite(date.getTime());
+  const timestamp = new Date(value).getTime();
+  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null;
 }
 
 export async function GET(request: NextRequest) {
@@ -43,99 +44,69 @@ export async function GET(request: NextRequest) {
   } = adminContext;
 
   const searchParams = new URL(request.url).searchParams;
-
   const page = parsePage(Number(searchParams.get('page')));
   const perPage = clampPerPage(Number(searchParams.get('perPage')));
-  const actionFilter = searchParams.get('action')?.trim() || null;
-  const actorFilter = searchParams.get('actor')?.trim() || null;
-  const searchTerm = searchParams.get('search')?.trim() || null;
-  const fromDate = searchParams.get('from');
-  const toDate = searchParams.get('to');
-
+  const actionFilter = searchParams.get('action')?.trim().slice(0, 100) || null;
+  const actorFilter = searchParams.get('actor')?.trim().slice(0, 200) || null;
+  const searchTerm = searchParams.get('search')?.trim().slice(0, 200) || null;
+  const fromDate = parseDate(searchParams.get('from'));
+  const toDate = parseDate(searchParams.get('to'));
   const offset = (page - 1) * perPage;
-  const limitEnd = offset + perPage - 1;
 
-  let query = supabase
-    .from('admin_audit_logs')
-    .select('*', { count: 'exact' })
-    .order('created_at', { ascending: false });
+  const rpcClient = supabase as unknown as {
+    rpc: (
+      functionName: string,
+      args: Record<string, unknown>,
+    ) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
+  };
 
-  if (actionFilter) {
-    query = query.eq('action', actionFilter);
-  }
-
-  if (actorFilter) {
-    query = query.ilike('actor_email', `%${actorFilter}%`);
-  }
-
-  if (searchTerm) {
-    const sanitized = searchTerm.replace(/%/g, '\\%').replace(/_/g, '\\_');
-    const orParts = [
-      `action.ilike.%${sanitized}%`,
-      `route.ilike.%${sanitized}%`,
-      `description.ilike.%${sanitized}%`,
-      `actor_email.ilike.%${sanitized}%`,
-      `entity_type.ilike.%${sanitized}%`,
-      `entity_id.ilike.%${sanitized}%`,
-      `ip_address.ilike.%${sanitized}%`,
-    ];
-
-    query = query.or(orParts.join(','));
-  }
-
-  if (isValidISODate(fromDate)) {
-    query = query.gte('created_at', new Date(fromDate).toISOString());
-  }
-
-  if (isValidISODate(toDate)) {
-    query = query.lte('created_at', new Date(toDate).toISOString());
-  }
-
-  const { data, error, count } = await query.range(offset, limitEnd);
+  const { data, error } = await rpcClient.rpc('admin_search_audit_logs', {
+    p_action: actionFilter,
+    p_actor: actorFilter,
+    p_search: searchTerm,
+    p_from: fromDate,
+    p_to: toDate,
+    p_limit: perPage,
+    p_offset: offset,
+  });
 
   if (error) {
-    return NextResponse.json({ error: 'Não foi possível carregar os logs administrativos.', details: error.message }, { status: 500 });
+    return NextResponse.json(
+      { error: 'N\u00e3o foi poss\u00edvel carregar os logs administrativos.', details: error.message },
+      { status: 500 },
+    );
   }
 
-  const logs = (data ?? []).map((log) => ({
-    id: log.id,
-    created_at: log.created_at,
-    actor_id: log.actor_id,
-    actor_email: log.actor_email,
-    role: log.role,
-    action: log.action,
-    description: log.description,
-    route: log.route,
-    method: log.method,
-    entity_type: log.entity_type,
-    entity_id: log.entity_id,
-    metadata: typeof log.metadata === 'object' && log.metadata !== null ? log.metadata : {},
-    ip_address: log.ip_address,
-    user_agent: log.user_agent,
-  }));
+  const result = data && typeof data === 'object' ? data as { logs?: unknown; total?: unknown } : null;
+  const rows = result && Array.isArray(result.logs) ? result.logs : [];
+  const logs = rows.map((row) => {
+    const log = row as Record<string, unknown>;
+    return {
+      id: log.id,
+      created_at: log.created_at,
+      actor_id: log.actor_id,
+      actor_email: log.actor_email,
+      role: log.role,
+      action: log.action,
+      description: log.description,
+      route: log.route,
+      method: log.method,
+      entity_type: log.entity_type,
+      entity_id: log.entity_id,
+      metadata: typeof log.metadata === 'object' && log.metadata !== null ? log.metadata : {},
+      ip_address: log.ip_address,
+      user_agent: log.user_agent,
+    };
+  });
 
-  const total = count ?? 0;
+  const parsedTotal = Number(result?.total ?? 0);
+  const total = Number.isFinite(parsedTotal) && parsedTotal >= 0 ? parsedTotal : 0;
   const totalPages = total === 0 ? 1 : Math.max(1, Math.ceil(total / perPage));
 
   return NextResponse.json({
     logs,
-    pagination: {
-      page,
-      perPage,
-      total,
-      totalPages,
-    },
-    filters: {
-      action: actionFilter,
-      actor: actorFilter,
-      search: searchTerm,
-      from: isValidISODate(fromDate) ? new Date(fromDate).toISOString() : null,
-      to: isValidISODate(toDate) ? new Date(toDate).toISOString() : null,
-    },
-    currentAdmin: {
-      id: currentAdminId,
-      email: currentAdminEmail,
-      role: currentAdminRole,
-    },
+    pagination: { page, perPage, total, totalPages },
+    filters: { action: actionFilter, actor: actorFilter, search: searchTerm, from: fromDate, to: toDate },
+    currentAdmin: { id: currentAdminId, email: currentAdminEmail, role: currentAdminRole },
   });
 }
