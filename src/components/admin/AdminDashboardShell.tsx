@@ -69,19 +69,36 @@ export default function AdminDashboardShell({ children, email, role }: AdminDash
     setIsSigningOut(true);
 
     try {
-      const { error } = await supabase.auth.signOut();
-
-      if (error) {
-        throw error;
-      }
-
-      const { error: trucksAuthError } = await trucksSupabase.auth.signOut();
-      if (trucksAuthError) throw trucksAuthError;
-
       const response = await fetch('/api/admin/logout', { method: 'POST' });
 
       if (!response.ok) {
         throw new Error('Não foi possível encerrar a sessão.');
+      }
+
+      const [mainSignOut, trucksSignOut] = await Promise.allSettled([
+        supabase.auth.signOut(),
+        trucksSupabase.auth.signOut({ scope: 'local' }),
+      ]);
+
+      const mainSignOutError =
+        mainSignOut.status === 'rejected' ? mainSignOut.reason : mainSignOut.value.error;
+      if (mainSignOutError) {
+        console.error('Erro ao revogar a sessão principal do Supabase', mainSignOutError);
+
+        try {
+          const { error } = await supabase.auth.signOut({ scope: 'local' });
+          if (error) {
+            console.error('Erro ao limpar a sessão principal local do Supabase', error);
+          }
+        } catch (error) {
+          console.error('Erro ao limpar a sessão principal local do Supabase', error);
+        }
+      }
+
+      const trucksSignOutError =
+        trucksSignOut.status === 'rejected' ? trucksSignOut.reason : trucksSignOut.value.error;
+      if (trucksSignOutError) {
+        console.error('Erro ao limpar a sessão local do Supabase trucks', trucksSignOutError);
       }
 
       router.replace('/admin/login');
