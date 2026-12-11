@@ -4,6 +4,7 @@ import {
     fetchVehicles,
     deleteVehicle as deleteVehicleThunk,
     fetchVehicleById,
+    clearSelectedVehicle,
     createVehicle as createVehicleThunk,
     updateVehicle as updateVehicleThunk
 } from '@/store/slices/vehiclesSlice';
@@ -44,17 +45,28 @@ export function useAdminVehicles() {
 
 export function useAdminVehicle(id: string | undefined) {
     const dispatch = useAppDispatch();
-    const { selectedVehicle, isLoading, error } = useAppSelector((state) => state.vehicles);
+    const {
+        selectedVehicle,
+        selectedVehicleQueryKey,
+        isLoadingSelectedVehicle,
+        error,
+    } = useAppSelector((state) => state.vehicles);
 
     useEffect(() => {
         if (id) {
             dispatch(fetchVehicleById(id));
+        } else {
+            dispatch(clearSelectedVehicle());
         }
     }, [dispatch, id]);
 
     return {
-        data: selectedVehicle, // Mapping selectedVehicle to 'data' to match old interface
-        isLoading,
+        data: id && selectedVehicleQueryKey === `id:${id}` && selectedVehicle?.id === id
+            ? selectedVehicle
+            : null,
+        isLoading: Boolean(id) && (
+            selectedVehicleQueryKey !== `id:${id}` || isLoadingSelectedVehicle
+        ),
         error
     };
 }

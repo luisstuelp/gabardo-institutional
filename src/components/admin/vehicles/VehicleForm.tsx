@@ -59,7 +59,7 @@ export type VehicleFormValues = z.output<typeof vehicleSchema>;
 
 interface VehicleFormProps {
     initialData?: Vehicle | null;
-    onSubmit: (data: VehicleFormValues, files?: File[]) => Promise<void>;
+    onSubmit: (data: VehicleFormValues, files?: File[]) => Promise<boolean>;
     isLoading?: boolean;
 }
 
@@ -124,9 +124,11 @@ export function VehicleForm({ initialData, onSubmit, isLoading }: VehicleFormPro
         <Form {...form}>
             <form
                 onSubmit={form.handleSubmit(async (data) => {
-                    await onSubmit(data, selectedFiles);
-                    form.reset();
-                    setSelectedFiles([]);
+                    const saved = await onSubmit(data, selectedFiles);
+                    if (saved) {
+                        form.reset();
+                        setSelectedFiles([]);
+                    }
                 })}
                 className="space-y-8">
                 <FormField

@@ -76,6 +76,10 @@ export interface FipeSearchDialogProps {
 export interface VehiclesState {
     items: VehicleWithImages[];
     selectedVehicle: VehicleWithImages | null;
+    selectedVehicleRequestId: string | null;
+    selectedVehicleQueryKey: string | null;
+    isLoadingSelectedVehicle: boolean;
+    selectedVehicleError: string | null;
     filters: VehicleFilters;
     sortBy: string;
     isLoading: boolean;
@@ -84,6 +88,7 @@ export interface VehiclesState {
     currentPage: number;
     publicItems: VehicleWithImages[];
     publicPage: number;
+    publicListVersion: number;
     hasMore: boolean;
     isLoadingMore: boolean;
 }

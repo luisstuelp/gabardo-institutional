@@ -5,7 +5,7 @@ import { VehicleFilters } from '@/types/database';
 
 export function useInfiniteVehicles(filters: VehicleFilters = {}, sortBy: string = 'recent') {
   const dispatch = useAppDispatch();
-  const { publicItems, isLoading, isLoadingMore, hasMore, publicPage, totalCount, error } = useAppSelector(
+  const { publicItems, isLoading, isLoadingMore, hasMore, publicPage, publicListVersion, totalCount, error } = useAppSelector(
     (state) => state.vehicles
   );
 
@@ -16,7 +16,7 @@ export function useInfiniteVehicles(filters: VehicleFilters = {}, sortBy: string
   useEffect(() => {
     dispatch(resetPublicList());
     dispatch(fetchPublicVehicles({ filters, sortBy, page: 0 }));
-  }, [dispatch, filtersKey, sortBy]);
+  }, [dispatch, filtersKey, sortBy, publicListVersion]);
 
   const fetchNextPage = useCallback(() => {
     if (!isLoadingMore && hasMore) {

@@ -5,24 +5,29 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button_trucks';
 import { ArrowLeft } from 'lucide-react';
 import { VehicleImageManager } from '@/components/admin/vehicles/VehicleImageManager';
+import { useAppDispatch } from '@/store';
+import { clearSelectedVehicle } from '@/store/slices/vehiclesSlice';
 
 import { uploadVehicleImages } from '@/services/vehicleImages';
 
 export default function AdminVehicleFormPage() {
     const { id } = useParams();
     const navigate = useNavigate();
+    const dispatch = useAppDispatch();
     const isEditing = !!id;
 
     const { data: vehicle, isLoading: isFetching } = useAdminVehicle(id);
     const { createVehicle, updateVehicle } = useAdminVehicleMutations();
 
-    const handleSubmit = async (data: VehicleFormValues, files?: File[]) => {
+    const handleSubmit = async (data: VehicleFormValues, files?: File[]): Promise<boolean> => {
         try {
             if (isEditing && id) {
                 await updateVehicle({ id, data });
                 if (files && files.length > 0) {
                     await uploadVehicleImages(id, files, data.listing_type);
                 }
+                dispatch(clearSelectedVehicle());
+                navigate('/admin/veiculos/veiculos');
             } else {
                 const newVehicle = await createVehicle(data);
                 if (!newVehicle) {
@@ -31,11 +36,12 @@ export default function AdminVehicleFormPage() {
                 if (files && files.length > 0) {
                     await uploadVehicleImages(newVehicle.id, files, data.listing_type);
                 }
-                // Redirect to edit mode to upload images
-                navigate(`/admin/veiculos/veiculos/${newVehicle.id}`, { replace: true });
+                dispatch(clearSelectedVehicle());
             }
+            return true;
         } catch (error) {
-            // Error handled in hook
+            console.error('Error saving vehicle:', error);
+            return false;
         }
     };
 

@@ -1,7 +1,7 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useAppDispatch, useAppSelector } from '@/store';
-import { fetchVehicles, fetchVehicleBySlug, setFilters } from '@/store/slices/vehiclesSlice';
-import { VehicleFilters, VehicleWithImages } from '@/types/database';
+import { fetchVehicles, fetchVehicleBySlug } from '@/store/slices/vehiclesSlice';
+import type { VehicleFilters } from '@/types/database';
 
 export function useVehicles(filters: VehicleFilters = {}) {
   const dispatch = useAppDispatch();
@@ -30,7 +30,12 @@ export function useVehicles(filters: VehicleFilters = {}) {
 
 export function useVehicle(slug: string | undefined) {
   const dispatch = useAppDispatch();
-  const { selectedVehicle, isLoading, error } = useAppSelector((state) => state.vehicles);
+  const {
+    selectedVehicle,
+    selectedVehicleQueryKey,
+    isLoadingSelectedVehicle,
+    selectedVehicleError,
+  } = useAppSelector((state) => state.vehicles);
 
   useEffect(() => {
     if (slug) {
@@ -38,9 +43,19 @@ export function useVehicle(slug: string | undefined) {
     }
   }, [dispatch, slug]);
 
+  const retry = useCallback(() => {
+    if (slug) {
+      void dispatch(fetchVehicleBySlug(slug));
+    }
+  }, [dispatch, slug]);
+
+  const queryKey = slug ? `slug:${slug}` : null;
+  const isCurrentQuery = queryKey !== null && selectedVehicleQueryKey === queryKey;
+
   return {
-    data: selectedVehicle,
-    isLoading,
-    error,
+    data: isCurrentQuery && selectedVehicle?.slug === slug ? selectedVehicle : null,
+    isLoading: Boolean(slug) && (!isCurrentQuery || isLoadingSelectedVehicle),
+    error: isCurrentQuery ? selectedVehicleError : null,
+    retry,
   };
 }

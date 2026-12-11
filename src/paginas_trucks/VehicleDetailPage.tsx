@@ -21,7 +21,7 @@ import { Vehicle } from '@/types/database';
 
 export default function VehicleDetailPage() {
   const { slug } = useParams<{ slug: string }>();
-  const { data: vehicle, isLoading } = useVehicle(slug || '');
+  const { data: vehicle, isLoading, error, retry } = useVehicle(slug || '');
   const { data: images, isLoading: areImagesLoading } = useVehicleImages(vehicle?.id || '');
   const { data: branch } = useBranch(vehicle?.branch_id || '');
   const { data: relatedVehicles } = useVehicles({ brand: vehicle?.brand });
@@ -35,6 +35,25 @@ export default function VehicleDetailPage() {
 
   if (isLoading) {
     return <VehicleDetailSkeleton />;
+  }
+
+  if (error) {
+    return (
+      <div className="container-gabardo py-16 text-center">
+        <div className="max-w-md mx-auto">
+          <h1 className="text-2xl font-bold mb-4 text-slate-900">Não foi possível carregar o veículo</h1>
+          <p className="text-slate-500 mb-6">Ocorreu um erro temporário. Tente novamente.</p>
+          <div className="flex justify-center gap-3">
+            <Button className="bg-[#122d54] hover:bg-[#0d1f3d]" onClick={retry}>
+              Tentar novamente
+            </Button>
+            <Link to="/veiculos">
+              <Button variant="outline">Ver outros caminhões</Button>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   if (!vehicle) {
@@ -54,23 +73,23 @@ export default function VehicleDetailPage() {
     );
   }
 
-  const filteredRelated = relatedVehicles?.filter(v => v.id !== vehicle.id).slice(0, 3) || [];
+  const filteredRelated = relatedVehicles?.filter(v => v.id !== vehicle?.id).slice(0, 3) || [];
 
   const specs = [
-    { icon: Calendar, label: 'Ano', value: formatYear(vehicle.year_manufacture, vehicle.year_model) },
-    { icon: Gauge, label: 'Quilometragem', value: formatMileage(vehicle.mileage) },
-    { icon: Fuel, label: 'Combustível', value: getFuelLabel(vehicle.fuel) },
+    { icon: Calendar, label: 'Ano', value: formatYear(vehicle.year_manufacture, vehicle?.year_model) },
+    { icon: Gauge, label: 'Quilometragem', value: formatMileage(vehicle?.mileage) },
+    { icon: Fuel, label: 'Combustível', value: getFuelLabel(vehicle?.fuel) },
     { icon: Settings2, label: 'Transmissão', value: getTransmissionLabel(vehicle.transmission) },
-    { icon: Zap, label: 'Potência', value: vehicle.power || '-' },
-    { icon: Tag, label: 'Eixos', value: vehicle.axle_config || '-' },
-    { icon: Palette, label: 'Cor', value: vehicle.color || '-' },
+    { icon: Zap, label: 'Potência', value: vehicle?.power || '-' },
+    { icon: Tag, label: 'Eixos', value: vehicle?.axle_config || '-' },
+    { icon: Palette, label: 'Cor', value: vehicle?.color || '-' },
   ];
 
   const handleShare = async () => {
     if (navigator.share) {
       await navigator.share({
-        title: vehicle.title,
-        text: `Confira este caminhão: ${vehicle.title}`,
+        title: vehicle?.title,
+        text: `Confira este caminhão: ${vehicle?.title}`,
         url: window.location.href,
       });
     } else {
@@ -88,7 +107,7 @@ export default function VehicleDetailPage() {
             <ChevronRight className="h-4 w-4 text-slate-400" />
             <Link to="/veiculos" className="text-slate-500 hover:text-[#122d54] transition-colors">Caminhões</Link>
             <ChevronRight className="h-4 w-4 text-slate-400" />
-            <span className="text-slate-900 font-medium truncate">{vehicle.title}</span>
+            <span className="text-slate-900 font-medium truncate">{vehicle?.title}</span>
           </nav>
         </div>
       </div>

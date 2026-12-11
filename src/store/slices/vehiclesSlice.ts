@@ -13,6 +13,10 @@ const logger = createLogger('VehiclesSlice');
 const initialState: VehiclesState = {
     items: [],
     selectedVehicle: null,
+    selectedVehicleRequestId: null,
+    selectedVehicleQueryKey: null,
+    isLoadingSelectedVehicle: false,
+    selectedVehicleError: null,
     filters: {},
     sortBy: 'recent',
     isLoading: false,
@@ -21,9 +25,25 @@ const initialState: VehiclesState = {
     currentPage: 0,
     publicItems: [],
     publicPage: 0,
+    publicListVersion: 0,
     hasMore: true,
     isLoadingMore: false,
 };
+
+function invalidatePublicVehicleList(state: VehiclesState) {
+    state.publicItems = [];
+    state.publicPage = 0;
+    state.hasMore = true;
+    state.publicListVersion += 1;
+}
+
+function isSameVehicle(
+    left: Pick<Vehicle, 'id' | 'listing_type'>,
+    right: Pick<Vehicle, 'id' | 'listing_type'>
+): boolean {
+    return left.id === right.id
+        && (left.listing_type ?? 'truck') === (right.listing_type ?? 'truck');
+}
 
 /** Async thunk: Fetch vehicles with filters */
 export const fetchVehicles = createAsyncThunk(
@@ -144,6 +164,10 @@ const vehiclesSlice = createSlice({
         },
         clearSelectedVehicle(state) {
             state.selectedVehicle = null;
+            state.selectedVehicleRequestId = null;
+            state.selectedVehicleQueryKey = null;
+            state.isLoadingSelectedVehicle = false;
+            state.selectedVehicleError = null;
         },
         clearError(state) {
             state.error = null;
@@ -206,32 +230,66 @@ const vehiclesSlice = createSlice({
 
         // fetchVehicleBySlug
         builder
-            .addCase(fetchVehicleBySlug.pending, (state) => {
+            .addCase(fetchVehicleBySlug.pending, (state, action) => {
                 state.isLoading = true;
                 state.error = null;
+                state.selectedVehicle = null;
+                state.selectedVehicleRequestId = action.meta.requestId;
+                state.selectedVehicleQueryKey = `slug:${action.meta.arg}`;
+                state.isLoadingSelectedVehicle = true;
+                state.selectedVehicleError = null;
             })
             .addCase(fetchVehicleBySlug.fulfilled, (state, action) => {
                 state.isLoading = false;
-                state.selectedVehicle = action.payload ?? null;
+                if (state.selectedVehicleRequestId === action.meta.requestId) {
+                    state.selectedVehicle = action.payload ?? null;
+                    state.selectedVehicleRequestId = null;
+                    state.isLoadingSelectedVehicle = false;
+                    state.selectedVehicleError = null;
+                }
             })
             .addCase(fetchVehicleBySlug.rejected, (state, action) => {
                 state.isLoading = false;
-                state.error = action.payload as string;
+                if (state.selectedVehicleRequestId === action.meta.requestId) {
+                    state.selectedVehicleRequestId = null;
+                    state.isLoadingSelectedVehicle = false;
+                    state.error = action.payload as string;
+                    state.selectedVehicleError = typeof action.payload === 'string'
+                        ? action.payload
+                        : action.error.message || 'Falha ao carregar o veículo.';
+                }
             });
 
         // fetchVehicleById
         builder
-            .addCase(fetchVehicleById.pending, (state) => {
+            .addCase(fetchVehicleById.pending, (state, action) => {
                 state.isLoading = true;
                 state.error = null;
+                state.selectedVehicle = null;
+                state.selectedVehicleRequestId = action.meta.requestId;
+                state.selectedVehicleQueryKey = `id:${action.meta.arg}`;
+                state.isLoadingSelectedVehicle = true;
+                state.selectedVehicleError = null;
             })
             .addCase(fetchVehicleById.fulfilled, (state, action) => {
                 state.isLoading = false;
-                state.selectedVehicle = action.payload ?? null;
+                if (state.selectedVehicleRequestId === action.meta.requestId) {
+                    state.selectedVehicle = action.payload ?? null;
+                    state.selectedVehicleRequestId = null;
+                    state.isLoadingSelectedVehicle = false;
+                    state.selectedVehicleError = null;
+                }
             })
             .addCase(fetchVehicleById.rejected, (state, action) => {
                 state.isLoading = false;
-                state.error = action.payload as string;
+                if (state.selectedVehicleRequestId === action.meta.requestId) {
+                    state.selectedVehicleRequestId = null;
+                    state.isLoadingSelectedVehicle = false;
+                    state.error = action.payload as string;
+                    state.selectedVehicleError = typeof action.payload === 'string'
+                        ? action.payload
+                        : action.error.message || 'Falha ao carregar o veículo.';
+                }
             });
 
         // createVehicle
@@ -239,26 +297,52 @@ const vehiclesSlice = createSlice({
             if (action.payload) {
                 state.items.unshift(action.payload);
                 state.totalCount += 1;
+                invalidatePublicVehicleList(state);
             }
         });
 
         // updateVehicle
         builder.addCase(updateVehicle.fulfilled, (state, action) => {
             if (action.payload) {
-                const index = state.items.findIndex((v) => v.id === action.payload!.id);
+                const index = state.items.findIndex((vehicle) => isSameVehicle(vehicle, action.payload!));
                 if (index !== -1) {
                     state.items[index] = action.payload;
                 }
-                if (state.selectedVehicle?.id === action.payload.id) {
+                if (state.selectedVehicle && isSameVehicle(state.selectedVehicle, action.payload)) {
                     state.selectedVehicle = action.payload;
                 }
+                if (state.selectedVehicleQueryKey === `id:${action.payload.id}`) {
+                    state.selectedVehicle = action.payload;
+                    state.selectedVehicleRequestId = null;
+                    state.isLoadingSelectedVehicle = false;
+                    state.selectedVehicleError = null;
+                }
+                invalidatePublicVehicleList(state);
             }
         });
 
         // deleteVehicle
         builder.addCase(deleteVehicle.fulfilled, (state, action) => {
-                state.items = state.items.filter((v) => !(v.id === action.payload.id && (v.listing_type ?? 'truck') === (action.payload.listingType ?? 'truck')));
-            state.totalCount -= 1;
+            const deletedVehicle = {
+                id: action.payload.id,
+                listing_type: action.payload.listingType ?? 'truck',
+            };
+            const wasInItems = state.items.some((vehicle) => isSameVehicle(vehicle, deletedVehicle));
+            state.items = state.items.filter((vehicle) => !isSameVehicle(vehicle, deletedVehicle));
+            if (state.selectedVehicle && isSameVehicle(state.selectedVehicle, deletedVehicle)) {
+                state.selectedVehicle = null;
+            }
+            if (state.selectedVehicleQueryKey === `id:${action.payload.id}`) {
+                state.selectedVehicle = null;
+                state.selectedVehicleRequestId = null;
+                state.isLoadingSelectedVehicle = false;
+                state.selectedVehicleQueryKey = null;
+                state.selectedVehicleError = null;
+            }
+            if (wasInItems) {
+                state.totalCount = Math.max(0, state.totalCount - 1);
+            }
+            invalidatePublicVehicleList(state);
         });
     },
 });
