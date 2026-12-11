@@ -1,5 +1,6 @@
 import { createServerSupabaseClient } from '@/integrations/supabase/server';
 import { readAdminSessionFromCookies, type AdminSession } from '@/lib/adminSession';
+import { hasAdminRole } from '@/lib/adminRole';
 
 type RequireAdminSessionError = {
   status: number;
@@ -28,24 +29,29 @@ export async function requireAdminSession(): Promise<RequireAdminSessionResult> 
 
   const supabase = createServerSupabaseClient();
 
-  const { data: adminRole, error: roleError } = await supabase
-    .from('user_roles')
-    .select('role')
-    .eq('user_id', session.userId)
-    .eq('role', 'admin')
-    .maybeSingle();
+  // Supabase Auth metadata is the only authorization source for /admin.
+  const { data: authUserData, error: authUserError } = await supabase.auth.admin.getUserById(session.userId);
 
-  if (roleError) {
+  if (authUserError) {
     return {
       error: {
         status: 500,
-        message: 'Falha ao verificar permissão administrativa.',
-        details: roleError.message,
+        message: 'Falha ao verificar a conta administrativa no Supabase Auth.',
+        details: authUserError.message,
       },
     };
   }
 
-  if (!adminRole) {
+  if (!authUserData.user) {
+    return {
+      error: {
+        status: 401,
+        message: 'A conta do Supabase Auth não existe mais.',
+      },
+    };
+  }
+
+  if (!hasAdminRole(authUserData.user.app_metadata)) {
     return {
       error: {
         status: 403,

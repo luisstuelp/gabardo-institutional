@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminSession } from '@/lib/adminAccess';
 import { extractClientIp, logAdminAction } from '@/lib/adminAudit';
 import { createServerTrucksSupabaseClient, hashTrucksPassword, markTrucksAccountAsAdmin } from '@/lib/trucksUserAuth';
+import { hasAdminRole, withAdminRole } from '@/lib/adminRole';
 
 const MAX_USERS_PER_PAGE = 500;
 
@@ -42,19 +43,17 @@ type SupabaseClientFromContext = ReturnType<typeof requireAdminSession> extends 
 type AdminIdsResult = { adminIds: Set<string> } | { error: { message: string } };
 
 async function getAdminIds(supabase: SupabaseClientFromContext): Promise<AdminIdsResult> {
-  const { data: rolesData, error: rolesError } = await supabase
-    .from('user_roles')
-    .select('user_id, role');
+  const { data, error } = await supabase.auth.admin.listUsers({ page: 1, perPage: MAX_USERS_PER_PAGE });
 
-  if (rolesError) {
-    return { error: { message: rolesError.message ?? 'Erro desconhecido' } };
+  if (error) {
+    return { error: { message: error.message ?? 'Erro desconhecido' } };
   }
 
   const adminIds = new Set<string>();
 
-  for (const entry of rolesData ?? []) {
-    if (entry.role === 'admin') {
-      adminIds.add(entry.user_id);
+  for (const user of data.users ?? []) {
+    if (hasAdminRole(user.app_metadata)) {
+      adminIds.add(user.id);
     }
   }
 
@@ -77,21 +76,14 @@ export async function GET(request: NextRequest) {
   const roleFilter = searchParams.get('role');
   const searchTerm = searchParams.get('search')?.trim().toLowerCase() ?? '';
 
-  const [{ data: usersData, error: usersError }, adminResult] = await Promise.all([
-    supabase.auth.admin.listUsers({ page: 1, perPage: MAX_USERS_PER_PAGE }),
-    getAdminIds(supabase),
-  ]);
+  const { data: usersData, error: usersError } = await supabase.auth.admin.listUsers({
+    page: 1,
+    perPage: MAX_USERS_PER_PAGE,
+  });
 
   if (usersError) {
     return buildErrorResponse(500, 'Não foi possível listar os usuários.', usersError.message);
   }
-
-  if ('error' in adminResult) {
-    const { message = 'Erro desconhecido' } = adminResult.error ?? {};
-    return buildErrorResponse(500, 'Não foi possível recuperar as permissões dos usuários.', message);
-  }
-
-  const roleMap = adminResult.adminIds;
 
   const shapedUsers: AdminUserSummary[] = (usersData?.users ?? []).map((user) => ({
     id: user.id,
@@ -100,7 +92,7 @@ export async function GET(request: NextRequest) {
     last_sign_in_at: user.last_sign_in_at ?? null,
     confirmed_at: user.confirmed_at ?? null,
     phone: user.phone ?? null,
-    role: roleMap.has(user.id) ? 'admin' : 'user',
+    role: hasAdminRole(user.app_metadata) ? 'admin' : 'user',
   }));
 
   let filteredUsers = shapedUsers;
@@ -178,23 +170,26 @@ export async function POST(request: NextRequest) {
       return buildErrorResponse(422, 'A senha deve possuir pelo menos 8 caracteres.');
     }
 
-    const trucksSupabase = createServerTrucksSupabaseClient();
-    const { data: existingTrucksAccount, error: existingTrucksAccountError } = await trucksSupabase
-      .from('users')
-      .select('id')
-      .eq('email', email)
-      .maybeSingle();
-    if (existingTrucksAccountError) {
-      return buildErrorResponse(500, 'Não foi possível verificar as contas do módulo de caminhões.', existingTrucksAccountError.message);
-    }
-    if (existingTrucksAccount) {
-      return buildErrorResponse(409, 'Já existe uma conta com este e-mail.');
+    if (role === 'user') {
+      const trucksSupabase = createServerTrucksSupabaseClient();
+      const { data: existingTrucksAccount, error: existingTrucksAccountError } = await trucksSupabase
+        .from('users')
+        .select('id')
+        .eq('email', email)
+        .maybeSingle();
+      if (existingTrucksAccountError) {
+        return buildErrorResponse(500, 'Não foi possível verificar as contas do módulo de caminhões.', existingTrucksAccountError.message);
+      }
+      if (existingTrucksAccount) {
+        return buildErrorResponse(409, 'Já existe uma conta com este e-mail.');
+      }
     }
 
     const { data: createUserData, error: createUserError } = await supabase.auth.admin.createUser({
       email,
       password,
       email_confirm: true,
+      app_metadata: withAdminRole({}, role),
     });
 
     if (createUserError) {
@@ -209,29 +204,20 @@ export async function POST(request: NextRequest) {
     }
 
     if (role === 'admin') {
-      const accountRoleError = await markTrucksAccountAsAdmin(user.id, email);
-      if (accountRoleError) {
-        return buildErrorResponse(500, 'Usuário criado, mas falhou ao preparar sua conta administrativa.', accountRoleError);
-      }
+      try {
+        const accountRoleError = await markTrucksAccountAsAdmin(user.id, email);
+        if (accountRoleError) throw new Error(accountRoleError);
 
-      const { error: upsertError } = await supabase
-        .from('user_roles')
-        .upsert({ user_id: user.id, role: 'admin' }, { onConflict: 'user_id' });
-
-      if (upsertError) {
-        return buildErrorResponse(500, 'Usuário criado, mas falhou ao atribuir a permissão de administrador.', upsertError.message);
-      }
-
-      const { error: trucksRoleError } = await trucksSupabase
-        .from('user_roles')
-        .upsert({ user_id: user.id, role: 'admin' }, { onConflict: 'user_id,role' });
-
-      if (trucksRoleError) {
-        return buildErrorResponse(500, 'Usuário criado, mas falhou ao sincronizar a permissão administrativa.', trucksRoleError.message);
+        const trucksSupabase = createServerTrucksSupabaseClient();
+        const { error: trucksRoleError } = await trucksSupabase
+          .from('user_roles')
+          .upsert({ user_id: user.id, role: 'admin' }, { onConflict: 'user_id,role' });
+        if (trucksRoleError) throw trucksRoleError;
+      } catch (error) {
+        console.error('Usuário Auth criado; falha na sincronização opcional com trucks', error);
       }
     } else {
-      await supabase.from('user_roles').delete().eq('user_id', user.id);
-
+      const trucksSupabase = createServerTrucksSupabaseClient();
       const { error: localUserError } = await trucksSupabase.from('users').upsert({
         id: user.id,
         email,
@@ -300,52 +286,42 @@ export async function POST(request: NextRequest) {
     if (adminIds.size <= 1) {
       return buildErrorResponse(400, 'Não é possível remover o último administrador do sistema.');
     }
+  }
 
-    const { error: deleteError } = await supabase
-      .from('user_roles')
-      .delete()
-      .eq('user_id', targetUserId);
+  const { data: targetAuthUser, error: targetAuthUserError } = await supabase.auth.admin.getUserById(targetUserId);
+  if (targetAuthUserError || !targetAuthUser.user) {
+    return buildErrorResponse(404, 'Não foi possível localizar o usuário no Supabase Auth.');
+  }
 
-    if (deleteError) {
-      return buildErrorResponse(500, 'Não foi possível remover a permissão de administrador.', deleteError.message);
-    }
+  const { error: metadataError } = await supabase.auth.admin.updateUserById(targetUserId, {
+    app_metadata: withAdminRole(targetAuthUser.user.app_metadata, targetRole),
+  });
+  if (metadataError) {
+    return buildErrorResponse(500, 'Não foi possível atualizar a permissão no Supabase Auth.', metadataError.message);
   }
 
   if (targetRole === 'admin') {
-    const { data: targetAuthUser, error: targetAuthUserError } = await supabase.auth.admin.getUserById(targetUserId);
-    if (targetAuthUserError || !targetAuthUser.user?.email) {
-      return buildErrorResponse(404, 'Não foi possível localizar o usuário para conceder acesso administrativo.');
-    }
+    try {
+      const accountRoleError = await markTrucksAccountAsAdmin(targetUserId, targetAuthUser.user.email ?? '');
+      if (accountRoleError) throw new Error(accountRoleError);
 
-    const accountRoleError = await markTrucksAccountAsAdmin(targetUserId, targetAuthUser.user.email);
-    if (accountRoleError) {
-      return buildErrorResponse(500, 'Não foi possível preparar a conta administrativa.', accountRoleError);
+      const trucksSupabase = createServerTrucksSupabaseClient();
+      const { error: trucksRoleError } = await trucksSupabase
+        .from('user_roles')
+        .upsert({ user_id: targetUserId, role: 'admin' }, { onConflict: 'user_id,role' });
+      if (trucksRoleError) throw trucksRoleError;
+    } catch (error) {
+      console.error('Permissão concedida no Supabase Auth; falha na sincronização opcional com trucks', error);
     }
-
-    const { error: upsertError } = await supabase
+  } else {
+    const { error: legacyRoleError } = await supabase
       .from('user_roles')
-      .upsert({ user_id: targetUserId, role: 'admin' }, { onConflict: 'user_id' });
-
-    if (upsertError) {
-      return buildErrorResponse(500, 'Não foi possível conceder a permissão de administrador.', upsertError.message);
+      .delete()
+      .eq('user_id', targetUserId);
+    if (legacyRoleError) {
+      return buildErrorResponse(500, 'Acesso do Supabase Auth removido, mas não foi possível limpar o papel legado.', legacyRoleError.message);
     }
 
-    const trucksSupabase = createServerTrucksSupabaseClient();
-    const { error: trucksRoleError } = await trucksSupabase
-      .from('user_roles')
-      .upsert({ user_id: targetUserId, role: 'admin' }, { onConflict: 'user_id,role' });
-
-    if (trucksRoleError) {
-      return buildErrorResponse(500, 'Não foi possível sincronizar a permissão administrativa.', trucksRoleError.message);
-    }
-  }
-
-  if (targetRole === 'user' && !isTargetAdmin) {
-    // No change necessary, but ensure there is no lingering row with different role value
-    await supabase.from('user_roles').delete().eq('user_id', targetUserId);
-  }
-
-  if (targetRole === 'user') {
     const trucksSupabase = createServerTrucksSupabaseClient();
     await trucksSupabase.from('user_roles').delete().eq('user_id', targetUserId).eq('role', 'admin');
     const { error: accountRoleError } = await trucksSupabase.from('users').update({ is_admin: false }).eq('id', targetUserId);
@@ -419,10 +395,10 @@ export async function DELETE(request: NextRequest) {
 
   const trucksSupabase = createServerTrucksSupabaseClient();
   await trucksSupabase.from('user_roles').delete().eq('user_id', targetUserId);
-  const { error: removeRoleError } = await supabase.from('user_roles').delete().eq('user_id', targetUserId);
 
-  if (removeRoleError) {
-    return buildErrorResponse(500, 'Não foi possível remover as permissões do usuário antes da exclusão.', removeRoleError.message);
+  const { error: removeLegacyRoleError } = await supabase.from('user_roles').delete().eq('user_id', targetUserId);
+  if (removeLegacyRoleError) {
+    return buildErrorResponse(500, 'Não foi possível remover o papel legado antes de excluir o usuário.', removeLegacyRoleError.message);
   }
 
   const { error: removeTrucksUserError } = await trucksSupabase.from('users').delete().eq('id', targetUserId);

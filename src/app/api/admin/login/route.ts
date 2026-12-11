@@ -7,6 +7,7 @@ import {
 } from '@/lib/adminSession';
 import { createServerSupabaseClient } from '@/integrations/supabase/server';
 import { createServerTrucksSupabaseClient, markTrucksAccountAsAdmin } from '@/lib/trucksUserAuth';
+import { hasAdminRole } from '@/lib/adminRole';
 import { readJsonBodyWithLimit, RequestBodyTooLargeError } from '@/lib/apiRateLimit';
 
 type LoginPayload = {
@@ -41,33 +42,28 @@ export async function POST(request: Request) {
 
     const { session, user } = signInData;
 
-    const { data: roleRow, error: roleError } = await supabase
-      .from('user_roles')
-      .select('role')
-      .eq('user_id', user.id)
-      .eq('role', 'admin')
-      .maybeSingle();
-
-    if (roleError) {
-      return NextResponse.json({ error: 'Falha ao verificar permissões.' }, { status: 500 });
-    }
-
-    if (!roleRow) {
+    if (!hasAdminRole(user.app_metadata)) {
       return NextResponse.json({ error: 'Usuário sem permissão de administrador.' }, { status: 403 });
     }
 
-    const accountRoleError = await markTrucksAccountAsAdmin(user.id, user.email ?? body.email);
-    if (accountRoleError) {
-      return NextResponse.json({ error: 'Falha ao configurar a conta administrativa.' }, { status: 500 });
-    }
+    // Sincroniza o papel legado do módulo trucks sem usá-lo como critério de
+    // acesso ao /admin.
+    try {
+      const accountRoleError = await markTrucksAccountAsAdmin(user.id, user.email ?? body.email);
+      if (accountRoleError) {
+        console.error('Falha ao sincronizar a conta administrativa com o módulo trucks', accountRoleError);
+      } else {
+        const trucksSupabase = createServerTrucksSupabaseClient();
+        const { error: trucksRoleError } = await trucksSupabase
+          .from('user_roles')
+          .upsert({ user_id: user.id, role: 'admin' }, { onConflict: 'user_id,role' });
 
-    const trucksSupabase = createServerTrucksSupabaseClient();
-    const { error: trucksRoleError } = await trucksSupabase
-      .from('user_roles')
-      .upsert({ user_id: user.id, role: 'admin' }, { onConflict: 'user_id,role' });
-
-    if (trucksRoleError) {
-      return NextResponse.json({ error: 'Falha ao configurar permissões administrativas.' }, { status: 500 });
+        if (trucksRoleError) {
+          console.error('Falha ao sincronizar o papel administrativo com o módulo trucks', trucksRoleError);
+        }
+      }
+    } catch (error) {
+      console.error('Falha opcional ao sincronizar o módulo trucks durante login administrativo', error);
     }
     const token = createSessionToken(user.email ?? body.email, user.id, 'admin' satisfies AdminRole);
     const response = NextResponse.json({
