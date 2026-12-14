@@ -1,5 +1,5 @@
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -66,34 +66,41 @@ interface VehicleFormProps {
 export function VehicleForm({ initialData, onSubmit, isLoading }: VehicleFormProps) {
     const { data: branches } = useBranches();
     const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+    const defaultValues = useMemo<VehicleFormInput>(() => ({
+        listing_type: initialData?.listing_type || 'truck',
+        category: initialData?.category || '',
+        condition: initialData?.condition || '',
+        title: initialData?.title || '',
+        brand: initialData?.brand || '',
+        model: initialData?.model || '',
+        price: initialData?.price ?? 0,
+        year_manufacture: initialData?.year_manufacture || new Date().getFullYear(),
+        year_model: initialData?.year_model || new Date().getFullYear(),
+        mileage: initialData?.mileage ?? 0,
+        fuel: initialData?.fuel || 'diesel',
+        transmission: initialData?.transmission || 'manual',
+        axle_config: initialData?.axle_config || '',
+        color: initialData?.color || '',
+        description: initialData?.description || '',
+        slug: initialData?.slug || '',
+        status: initialData?.status || 'available',
+        branch_id: initialData?.branch_id || '',
+        is_featured: initialData?.is_featured || false,
+        is_special_offer: initialData?.is_special_offer || false,
+        is_semi_new: initialData?.is_semi_new || false,
+        is_single_owner: initialData?.is_single_owner || false,
+    }), [initialData]);
 
     const form = useForm<VehicleFormInput, unknown, VehicleFormValues>({
         resolver: zodResolver(vehicleSchema),
-        defaultValues: {
-            listing_type: initialData?.listing_type || 'truck',
-            category: initialData?.category || '',
-            condition: initialData?.condition || '',
-            title: initialData?.title || '',
-            brand: initialData?.brand || '',
-            model: initialData?.model || '',
-            price: initialData?.price || 0,
-            year_manufacture: initialData?.year_manufacture || new Date().getFullYear(),
-            year_model: initialData?.year_model || new Date().getFullYear(),
-            mileage: initialData?.mileage || 0,
-            fuel: initialData?.fuel || 'diesel',
-            transmission: initialData?.transmission || 'manual',
-            axle_config: initialData?.axle_config || '',
-            color: initialData?.color || '',
-            description: initialData?.description || '',
-            slug: initialData?.slug || '',
-            status: initialData?.status || 'available',
-            branch_id: initialData?.branch_id || '',
-            is_featured: initialData?.is_featured || false,
-            is_special_offer: initialData?.is_special_offer || false,
-            is_semi_new: initialData?.is_semi_new || false,
-            is_single_owner: initialData?.is_single_owner || false,
-        },
+        defaultValues,
     });
+    const { reset } = form;
+
+    useEffect(() => {
+        reset(defaultValues);
+        setSelectedFiles([]);
+    }, [defaultValues, reset]);
 
     const handleFipeSelect = (fipe: any, fullData: any) => {
         form.setValue('brand', fipe.brand || '');
@@ -137,7 +144,7 @@ export function VehicleForm({ initialData, onSubmit, isLoading }: VehicleFormPro
                     render={({ field }) => (
                         <FormItem>
                             <FormLabel>Tipo de anúncio</FormLabel>
-                            <Select onValueChange={field.onChange} value={field.value}>
+                            <Select onValueChange={field.onChange} value={field.value} disabled={Boolean(initialData)}>
                                 <FormControl>
                                     <SelectTrigger>
                                         <SelectValue placeholder="Selecione o tipo" />
@@ -149,6 +156,7 @@ export function VehicleForm({ initialData, onSubmit, isLoading }: VehicleFormPro
                                     <SelectItem value="equipment">Equipamento</SelectItem>
                                 </SelectContent>
                             </Select>
+                            {initialData && <FormDescription>O tipo do anúncio define o cadastro de destino e não pode ser alterado depois de criado.</FormDescription>}
                             <FormMessage />
                         </FormItem>
                     )}
@@ -289,7 +297,7 @@ export function VehicleForm({ initialData, onSubmit, isLoading }: VehicleFormPro
                                 render={({ field }) => (
                                     <FormItem>
                                         <FormLabel>Combustível</FormLabel>
-                                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                        <Select onValueChange={field.onChange} value={field.value}>
                                             <FormControl>
                                                 <SelectTrigger>
                                                     <SelectValue placeholder="Selecione" />
@@ -313,7 +321,7 @@ export function VehicleForm({ initialData, onSubmit, isLoading }: VehicleFormPro
                                 render={({ field }) => (
                                     <FormItem>
                                         <FormLabel>Câmbio</FormLabel>
-                                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                        <Select onValueChange={field.onChange} value={field.value}>
                                             <FormControl>
                                                 <SelectTrigger>
                                                     <SelectValue placeholder="Selecione" />
@@ -386,7 +394,7 @@ export function VehicleForm({ initialData, onSubmit, isLoading }: VehicleFormPro
                                 render={({ field }) => (
                                     <FormItem>
                                         <FormLabel>Status</FormLabel>
-                                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                        <Select onValueChange={field.onChange} value={field.value}>
                                             <FormControl>
                                                 <SelectTrigger>
                                                     <SelectValue placeholder="Selecione" />

@@ -207,6 +207,32 @@ function listingTable(listingType: ListingType) {
     return listingType === 'vehicle' ? 'generic_vehicles' : listingType === 'equipment' ? 'equipment' : 'vehicles';
 }
 
+function slugify(value: string): string {
+    return value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '') || 'veiculo';
+}
+
+async function getAvailableVehicleSlug(supabase: any, requestedSlug: string): Promise<string> {
+    const baseSlug = slugify(requestedSlug);
+    const tables = ['vehicles', 'generic_vehicles', 'equipment'];
+
+    for (let suffix = 1; suffix <= 100; suffix += 1) {
+        const candidate = suffix === 1 ? baseSlug : `${baseSlug}-${suffix}`;
+        const matches = await Promise.all(
+            tables.map((table) => supabase.from(table).select('id').eq('slug', candidate).maybeSingle())
+        );
+        const error = matches.find((result: any) => result.error)?.error;
+        if (error) throw error;
+        if (matches.every((result: any) => !result.data)) return candidate;
+    }
+
+    return `${baseSlug}-${Date.now()}`;
+}
+
 function normalizeListingRow(row: any, listingType: ListingType): VehicleWithImages {
     const common = listingType === 'equipment' ? {
         ...row,
@@ -237,9 +263,11 @@ export async function createVehicle(vehicle: Partial<Vehicle>): Promise<ApiRespo
     return client.query<VehicleWithImages>('createVehicle', async () => {
         const supabase = client.getSupabaseClient() as any;
         const { listing_type, payload } = prepareListingPayload(vehicle as Partial<Vehicle> & { category?: string; condition?: string | null });
+        const requestedSlug = vehicle.slug || vehicle.title || 'veiculo';
+        const slug = await getAvailableVehicleSlug(supabase, requestedSlug);
         const { data, error } = await supabase
             .from(listingTable(listing_type))
-            .insert(payload)
+            .insert({ ...payload, slug })
             .select('*')
             .single();
 

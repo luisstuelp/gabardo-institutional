@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import { useParams, useNavigate } from '@/lib/next-router-compat';
 import { useAdminVehicle, useAdminVehicleMutations } from '@/hooks/useAdminVehicles';
 import { VehicleForm, VehicleFormValues } from '@/components/admin/vehicles/VehicleForm';
@@ -16,10 +17,16 @@ export default function AdminVehicleFormPage() {
     const dispatch = useAppDispatch();
     const isEditing = !!id;
 
-    const { data: vehicle, isLoading: isFetching } = useAdminVehicle(id);
+    const { data: vehicle, isLoading: isFetching, error: vehicleError } = useAdminVehicle(id);
     const { createVehicle, updateVehicle } = useAdminVehicleMutations();
+    const [isSaving, setIsSaving] = useState(false);
+    const savingRef = useRef(false);
 
     const handleSubmit = async (data: VehicleFormValues, files?: File[]): Promise<boolean> => {
+        if (savingRef.current) return false;
+
+        savingRef.current = true;
+        setIsSaving(true);
         try {
             if (isEditing && id) {
                 await updateVehicle({ id, data });
@@ -42,11 +49,27 @@ export default function AdminVehicleFormPage() {
         } catch (error) {
             console.error('Error saving vehicle:', error);
             return false;
+        } finally {
+            savingRef.current = false;
+            setIsSaving(false);
         }
     };
 
     if (isEditing && isFetching) {
         return <div>Carregando...</div>;
+    }
+
+    if (isEditing && !vehicle) {
+        return (
+            <div className="space-y-4">
+                <p role="alert" className="text-red-600">
+                    {vehicleError || 'Veículo não encontrado. Não é possível editar este cadastro.'}
+                </p>
+                <Button variant="outline" onClick={() => navigate('/admin/veiculos/veiculos')}>
+                    <ArrowLeft className="mr-2 h-4 w-4" /> Voltar para veículos
+                </Button>
+            </div>
+        );
     }
 
     return (
@@ -67,15 +90,10 @@ export default function AdminVehicleFormPage() {
                     </CardHeader>
                     <CardContent>
                         <VehicleForm
+                            key={id ?? 'new'}
                             initialData={vehicle}
                             onSubmit={handleSubmit}
-                            // We don't have isPending exactly easily unless we track loading state in component or hook.
-                            // The slice has global isLoading but maybe not per-action.
-                            // For simplicity, we can ignore specific loading or use generic isLoading.
-                            isLoading={isFetching}  // Reusing isFetching or assume fast? 
-                        // Actually, updateVehicle/createVehicle are awaitable, so we can set local loading if needed.
-                        // But Form usually expects boolean.
-                        // Let's rely on the await time. We can use a local state constraint.
+                            isLoading={isFetching || isSaving}
                         />
                     </CardContent>
                 </Card>

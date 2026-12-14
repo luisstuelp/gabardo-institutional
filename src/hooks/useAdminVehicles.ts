@@ -49,7 +49,7 @@ export function useAdminVehicle(id: string | undefined) {
         selectedVehicle,
         selectedVehicleQueryKey,
         isLoadingSelectedVehicle,
-        error,
+        selectedVehicleError,
     } = useAppSelector((state) => state.vehicles);
 
     useEffect(() => {
@@ -67,7 +67,7 @@ export function useAdminVehicle(id: string | undefined) {
         isLoading: Boolean(id) && (
             selectedVehicleQueryKey !== `id:${id}` || isLoadingSelectedVehicle
         ),
-        error
+        error: selectedVehicleError,
     };
 }
 
