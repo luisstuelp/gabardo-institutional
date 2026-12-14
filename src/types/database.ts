@@ -57,6 +57,7 @@ export interface VehicleImage {
   id: string;
   vehicle_id: string;
   url: string;
+  storage_path?: string | null;
   alt: string | null;
   is_primary: boolean;
   display_order: number;
@@ -96,6 +97,9 @@ export interface Favorite {
 export interface Lead {
   id: string;
   vehicle_id: string | null;
+  listing_type?: ListingType;
+  generic_vehicle_id?: string | null;
+  equipment_id?: string | null;
   branch_id: string | null;
   user_id: string | null;
   name: string;

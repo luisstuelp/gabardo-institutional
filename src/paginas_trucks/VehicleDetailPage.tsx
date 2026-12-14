@@ -1,11 +1,10 @@
 import { useState } from 'react';
-import { useParams, Link } from '@/lib/next-router-compat';
+import { useParams, Link, useSearchParams } from '@/lib/next-router-compat';
 import { ChevronLeft, ChevronRight, Heart, Share2, MapPin, Calendar, Gauge, Fuel, Settings2, Zap, Palette, Tag, Star } from 'lucide-react';
 import { Button } from '@/components/ui/button_trucks';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useVehicle, useVehicles } from '@/hooks/useVehicles';
-import { useVehicleImages } from '@/hooks/useVehicleImages';
 import { useVehicleImagesBatch } from '@/hooks/useVehicleImages.batch';
 import { useBranch } from '@/hooks/useBranches';
 import { formatPrice, formatVehiclePrice, formatMileage, formatYear, getFuelLabel, getTransmissionLabel } from '@/lib/format';
@@ -18,15 +17,19 @@ import { cn } from '@/lib/utils';
 import { useFipe } from '@/hooks/useFipe';
 import { TrendingDown, TrendingUp, Minus } from 'lucide-react';
 import { Vehicle } from '@/types/database';
+import { getListingTypeLabel, getVehicleIdentityKey, parseListingType } from '@/lib/vehicle-routing';
 
 export default function VehicleDetailPage() {
-  const { slug } = useParams<{ slug: string }>();
-  const { data: vehicle, isLoading, error, retry } = useVehicle(slug || '');
-  const { data: images, isLoading: areImagesLoading } = useVehicleImages(vehicle?.id || '');
+  const { slug, listingType: routeListingType } = useParams<{ slug: string; listingType?: string }>();
+  const [searchParams] = useSearchParams();
+  const listingType = parseListingType(routeListingType) ?? parseListingType(searchParams.get('tipo'));
+  const { data: vehicle, isLoading, error, retry } = useVehicle(slug || '', listingType);
+  const images = vehicle?.images ?? [];
+  const areImagesLoading = isLoading;
   const { data: branch } = useBranch(vehicle?.branch_id || '');
   const { data: relatedVehicles } = useVehicles({ brand: vehicle?.brand });
   const relatedVehicleIds = vehicle
-    ? relatedVehicles?.filter((relatedVehicle) => relatedVehicle.id !== vehicle.id).slice(0, 3).map((relatedVehicle) => relatedVehicle.id) ?? []
+    ? relatedVehicles?.filter((relatedVehicle) => relatedVehicle.id !== vehicle.id).slice(0, 3).map(({ id, listing_type }) => ({ id, listing_type })) ?? []
     : [];
   const { data: relatedImages = {}, isLoading: areRelatedImagesLoading } = useVehicleImagesBatch(relatedVehicleIds);
 
@@ -48,7 +51,7 @@ export default function VehicleDetailPage() {
               Tentar novamente
             </Button>
             <Link to="/veiculos">
-              <Button variant="outline">Ver outros caminhões</Button>
+              <Button variant="outline">Ver catálogo</Button>
             </Link>
           </div>
         </div>
@@ -66,7 +69,7 @@ export default function VehicleDetailPage() {
           <h1 className="text-2xl font-bold mb-4 text-slate-900">Veículo não encontrado</h1>
           <p className="text-slate-500 mb-6">O veículo que você está procurando não existe ou foi vendido.</p>
           <Link to="/veiculos">
-            <Button className="bg-[#122d54] hover:bg-[#0d1f3d]">Ver outros caminhões</Button>
+            <Button className="bg-[#122d54] hover:bg-[#0d1f3d]">Ver catálogo</Button>
           </Link>
         </div>
       </div>
@@ -74,22 +77,28 @@ export default function VehicleDetailPage() {
   }
 
   const filteredRelated = relatedVehicles?.filter(v => v.id !== vehicle?.id).slice(0, 3) || [];
+  const isEquipment = vehicle.listing_type === 'equipment';
 
   const specs = [
     { icon: Calendar, label: 'Ano', value: formatYear(vehicle.year_manufacture, vehicle?.year_model) },
-    { icon: Gauge, label: 'Quilometragem', value: formatMileage(vehicle?.mileage) },
-    { icon: Fuel, label: 'Combustível', value: getFuelLabel(vehicle?.fuel) },
-    { icon: Settings2, label: 'Transmissão', value: getTransmissionLabel(vehicle.transmission) },
-    { icon: Zap, label: 'Potência', value: vehicle?.power || '-' },
-    { icon: Tag, label: 'Eixos', value: vehicle?.axle_config || '-' },
-    { icon: Palette, label: 'Cor', value: vehicle?.color || '-' },
+    ...(isEquipment ? [
+      { icon: Tag, label: 'Condição', value: vehicle.condition || '-' },
+      { icon: Tag, label: 'Categoria', value: vehicle.category || 'Equipamento' },
+    ] : [
+      { icon: Gauge, label: 'Quilometragem', value: formatMileage(vehicle.mileage) },
+      { icon: Fuel, label: 'Combustível', value: getFuelLabel(vehicle.fuel) },
+      { icon: Settings2, label: 'Transmissão', value: getTransmissionLabel(vehicle.transmission) },
+      { icon: Zap, label: 'Potência', value: vehicle.power || '-' },
+      { icon: Tag, label: 'Eixos', value: vehicle.axle_config || '-' },
+      { icon: Palette, label: 'Cor', value: vehicle.color || '-' },
+    ]),
   ];
 
   const handleShare = async () => {
     if (navigator.share) {
       await navigator.share({
         title: vehicle?.title,
-        text: `Confira este caminhão: ${vehicle?.title}`,
+        text: `Confira este ${getListingTypeLabel(vehicle?.listing_type).toLowerCase()}: ${vehicle?.title}`,
         url: window.location.href,
       });
     } else {
@@ -105,7 +114,7 @@ export default function VehicleDetailPage() {
           <nav className="flex items-center gap-2 text-sm">
             <Link to="/" className="text-slate-500 hover:text-[#122d54] transition-colors">Início</Link>
             <ChevronRight className="h-4 w-4 text-slate-400" />
-            <Link to="/veiculos" className="text-slate-500 hover:text-[#122d54] transition-colors">Caminhões</Link>
+            <Link to="/veiculos" className="text-slate-500 hover:text-[#122d54] transition-colors">Catálogo</Link>
             <ChevronRight className="h-4 w-4 text-slate-400" />
             <span className="text-slate-900 font-medium truncate">{vehicle?.title}</span>
           </nav>
@@ -151,6 +160,9 @@ export default function VehicleDetailPage() {
                   </span>
                 )}
               </div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">
+                {getListingTypeLabel(vehicle.listing_type)}{vehicle.category ? ` · ${vehicle.category}` : ''}
+              </p>
               <h1 className="text-xl font-bold font-montserrat mb-2 text-slate-900">{vehicle.title}</h1>
               <p className="text-2xl font-bold text-[#122d54]">{formatVehiclePrice(vehicle.price)}</p>
             </div>
@@ -188,12 +200,14 @@ export default function VehicleDetailPage() {
                   >
                     Especificações
                   </TabsTrigger>
-                  <TabsTrigger
-                    value="fipe"
-                    className="rounded-none border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:bg-transparent data-[state=active]:text-[#122d54] px-5 py-3 font-medium"
-                  >
-                    Tabela FIPE
-                  </TabsTrigger>
+                  {!isEquipment && (
+                    <TabsTrigger
+                      value="fipe"
+                      className="rounded-none border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:bg-transparent data-[state=active]:text-[#122d54] px-5 py-3 font-medium"
+                    >
+                      Tabela FIPE
+                    </TabsTrigger>
+                  )}
                 </TabsList>
 
                 <TabsContent value="description" className="p-5">
@@ -230,9 +244,11 @@ export default function VehicleDetailPage() {
                   </div>
                 </TabsContent>
 
-                <TabsContent value="fipe" className="p-5">
-                  <FipeTabContent vehicle={vehicle} />
-                </TabsContent>
+                {!isEquipment && (
+                  <TabsContent value="fipe" className="p-5">
+                    <FipeTabContent vehicle={vehicle} />
+                  </TabsContent>
+                )}
               </Tabs>
             </div>
 
@@ -295,7 +311,7 @@ export default function VehicleDetailPage() {
 
                   <WhatsAppButton
                     phone={'5551993253000'}
-                    message={`Olá! Tenho interesse no caminhão ${vehicle.title} (${formatYear(vehicle.year_manufacture, vehicle.year_model)}) - ${formatVehiclePrice(vehicle.price)}. Vi no site da Gabardo.`}
+                    message={`Olá! Tenho interesse neste anúncio de ${getListingTypeLabel(vehicle.listing_type).toLowerCase()} ${vehicle.title} (${formatYear(vehicle.year_manufacture, vehicle.year_model)}) - ${formatVehiclePrice(vehicle.price)}. Vi no site da Gabardo.`}
                     className="w-full"
                   />
                 </div>
@@ -344,7 +360,7 @@ export default function VehicleDetailPage() {
                 </Button>
                 <WhatsAppButton
                   phone={branch?.whatsapp || '5551993253000'}
-                  message={`Olá! Tenho interesse no caminhão ${vehicle.title}`}
+                  message={`Olá! Tenho interesse neste anúncio de ${getListingTypeLabel(vehicle.listing_type).toLowerCase()} ${vehicle.title}`}
                   className="flex-1"
                   variant="outline"
                 />
@@ -360,9 +376,9 @@ export default function VehicleDetailPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {filteredRelated.map((relatedVehicle) => (
                 <VehicleCard
-                  key={relatedVehicle.id}
+                  key={getVehicleIdentityKey(relatedVehicle)}
                   vehicle={relatedVehicle}
-                  image={relatedImages[relatedVehicle.id]}
+                  image={relatedImages[getVehicleIdentityKey(relatedVehicle)]}
                   showPhotoLoader
                   isPhotoSourceLoading={areRelatedImagesLoading}
                 />

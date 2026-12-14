@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useParams, useNavigate } from '@/lib/next-router-compat';
+import { useParams, useNavigate, useSearchParams } from '@/lib/next-router-compat';
 import { useAdminVehicle, useAdminVehicleMutations } from '@/hooks/useAdminVehicles';
 import { VehicleForm, VehicleFormValues } from '@/components/admin/vehicles/VehicleForm';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -9,17 +9,21 @@ import { ArrowLeft } from 'lucide-react';
 import { VehicleImageManager } from '@/components/admin/vehicles/VehicleImageManager';
 import { useAppDispatch } from '@/store';
 import { clearSelectedVehicle } from '@/store/slices/vehiclesSlice';
+import { parseListingType } from '@/lib/vehicle-routing';
+import { toast } from 'sonner';
 
 import { uploadVehicleImages } from '@/services/vehicleImages';
 
 export default function AdminVehicleFormPage() {
     const { id } = useParams();
+    const [searchParams] = useSearchParams();
     const navigate = useNavigate();
     const dispatch = useAppDispatch();
     const queryClient = useQueryClient();
     const isEditing = !!id;
 
-    const { data: vehicle, isLoading: isFetching, error: vehicleError } = useAdminVehicle(id);
+    const listingType = parseListingType(searchParams.get('tipo'));
+    const { data: vehicle, isLoading: isFetching, error: vehicleError } = useAdminVehicle(id, listingType);
     const { createVehicle, updateVehicle } = useAdminVehicleMutations();
     const [isSaving, setIsSaving] = useState(false);
     const savingRef = useRef(false);
@@ -47,8 +51,16 @@ export default function AdminVehicleFormPage() {
                     throw new Error('Veiculo nao foi criado.');
                 }
                 if (files && files.length > 0) {
-                    await uploadVehicleImages(newVehicle.id, files, data.listing_type);
-                    await queryClient.invalidateQueries({ queryKey: ['vehicle-images-batch'] });
+                    try {
+                        await uploadVehicleImages(newVehicle.id, files, data.listing_type);
+                        await queryClient.invalidateQueries({ queryKey: ['vehicle-images-batch'] });
+                    } catch (uploadError) {
+                        console.error('Listing created, but image upload failed:', uploadError);
+                        toast.error('Anúncio criado. As fotos podem ser enviadas pela tela de edição.');
+                        dispatch(clearSelectedVehicle());
+                        navigate(`/admin/veiculos/veiculos/${newVehicle.id}?tipo=${newVehicle.listing_type ?? data.listing_type}`);
+                        return true;
+                    }
                 }
                 dispatch(clearSelectedVehicle());
             }

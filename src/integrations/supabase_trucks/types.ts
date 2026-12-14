@@ -118,21 +118,30 @@ export type Database = {
       favorites: {
         Row: {
           created_at: string
+          equipment_id: string | null
+          generic_vehicle_id: string | null
           id: string
+          listing_type: string
           user_id: string
-          vehicle_id: string
+          vehicle_id: string | null
         }
         Insert: {
           created_at?: string
+          equipment_id?: string | null
+          generic_vehicle_id?: string | null
           id?: string
+          listing_type?: string
           user_id: string
-          vehicle_id: string
+          vehicle_id?: string | null
         }
         Update: {
           created_at?: string
+          equipment_id?: string | null
+          generic_vehicle_id?: string | null
           id?: string
+          listing_type?: string
           user_id?: string
-          vehicle_id?: string
+          vehicle_id?: string | null
         }
         Relationships: [
           {
@@ -148,8 +157,11 @@ export type Database = {
         Row: {
           branch_id: string | null
           created_at: string
+          equipment_id: string | null
           email: string | null
+          generic_vehicle_id: string | null
           id: string
+          listing_type: string
           message: string | null
           name: string
           phone: string
@@ -162,8 +174,11 @@ export type Database = {
         Insert: {
           branch_id?: string | null
           created_at?: string
+          equipment_id?: string | null
           email?: string | null
+          generic_vehicle_id?: string | null
           id?: string
+          listing_type?: string
           message?: string | null
           name: string
           phone: string
@@ -176,8 +191,11 @@ export type Database = {
         Update: {
           branch_id?: string | null
           created_at?: string
+          equipment_id?: string | null
           email?: string | null
+          generic_vehicle_id?: string | null
           id?: string
+          listing_type?: string
           message?: string | null
           name?: string
           phone?: string
@@ -364,6 +382,7 @@ export type Database = {
           display_order: number | null
           id: string
           is_primary: boolean | null
+          storage_path: string | null
           url: string
           vehicle_id: string
         }
@@ -373,6 +392,7 @@ export type Database = {
           display_order?: number | null
           id?: string
           is_primary?: boolean | null
+          storage_path?: string | null
           url: string
           vehicle_id: string
         }
@@ -382,6 +402,7 @@ export type Database = {
           display_order?: number | null
           id?: string
           is_primary?: boolean | null
+          storage_path?: string | null
           url?: string
           vehicle_id?: string
         }
@@ -402,6 +423,7 @@ export type Database = {
           display_order: number
           id: string
           is_primary: boolean
+          storage_path: string | null
           url: string
           vehicle_id: string
         }
@@ -411,6 +433,7 @@ export type Database = {
           display_order?: number
           id?: string
           is_primary?: boolean
+          storage_path?: string | null
           url: string
           vehicle_id: string
         }
@@ -420,6 +443,7 @@ export type Database = {
           display_order?: number
           id?: string
           is_primary?: boolean
+          storage_path?: string | null
           url?: string
           vehicle_id?: string
         }
@@ -440,6 +464,7 @@ export type Database = {
           display_order: number
           id: string
           is_primary: boolean
+          storage_path: string | null
           url: string
           vehicle_id: string
         }
@@ -449,6 +474,7 @@ export type Database = {
           display_order?: number
           id?: string
           is_primary?: boolean
+          storage_path?: string | null
           url: string
           vehicle_id: string
         }
@@ -458,6 +484,7 @@ export type Database = {
           display_order?: number
           id?: string
           is_primary?: boolean
+          storage_path?: string | null
           url?: string
           vehicle_id?: string
         }
@@ -568,7 +595,41 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      catalog_listings: {
+        Row: {
+          axle_config: string | null
+          branch_id: string | null
+          brand: string
+          category: string
+          color: string | null
+          condition: string | null
+          created_at: string
+          description: string | null
+          fipe_code: string | null
+          fipe_value: number | null
+          fuel: string
+          id: string
+          images: Json
+          is_featured: boolean
+          is_semi_new: boolean
+          is_single_owner: boolean
+          is_special_offer: boolean
+          listing_type: string
+          mileage: number
+          model: string
+          power: string | null
+          price: number
+          slug: string
+          specs: Json | null
+          status: string
+          title: string
+          transmission: string
+          updated_at: string
+          year_manufacture: number
+          year_model: number
+        }
+        Relationships: []
+      }
     }
     Functions: {
       has_role: {

@@ -8,7 +8,7 @@ import {
     createVehicle as createVehicleThunk,
     updateVehicle as updateVehicleThunk
 } from '@/store/slices/vehiclesSlice';
-import type { Vehicle } from '@/types/database';
+import type { ListingType, Vehicle } from '@/types/database';
 import { toast } from 'sonner';
 
 export type VehicleFormData = Omit<Vehicle, 'id' | 'created_at' | 'updated_at'>;
@@ -52,7 +52,7 @@ export function useAdminVehicles() {
     };
 }
 
-export function useAdminVehicle(id: string | undefined) {
+export function useAdminVehicle(id: string | undefined, listingType?: ListingType) {
     const dispatch = useAppDispatch();
     const {
         selectedVehicle,
@@ -63,18 +63,18 @@ export function useAdminVehicle(id: string | undefined) {
 
     useEffect(() => {
         if (id) {
-            dispatch(fetchVehicleById(id));
+            dispatch(fetchVehicleById({ id, listingType }));
         } else {
             dispatch(clearSelectedVehicle());
         }
-    }, [dispatch, id]);
+    }, [dispatch, id, listingType]);
 
     return {
-        data: id && selectedVehicleQueryKey === `id:${id}` && selectedVehicle?.id === id
+        data: id && selectedVehicleQueryKey === `id:${listingType ?? '*'}:${id}` && selectedVehicle?.id === id
             ? selectedVehicle
             : null,
         isLoading: Boolean(id) && (
-            selectedVehicleQueryKey !== `id:${id}` || isLoadingSelectedVehicle
+            selectedVehicleQueryKey !== `id:${listingType ?? '*'}:${id}` || isLoadingSelectedVehicle
         ),
         error: selectedVehicleError,
     };

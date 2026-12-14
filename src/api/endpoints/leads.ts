@@ -7,6 +7,7 @@ import { createLogger } from '@/lib/logger';
 import type { Lead } from '@/types/database';
 import type { LeadWithVehicle, AdminLead } from '@/types/vehicles';
 import type { ApiResponse } from '@/types/api';
+import { attachLeadListings } from '@/lib/attachLeadListings';
 
 const logger = createLogger('LeadsAPI');
 
@@ -54,13 +55,12 @@ export async function getAdminLeads(): Promise<ApiResponse<AdminLead[]>> {
         const supabase = client.getSupabaseClient();
         const { data, error } = await supabase
             .from('leads')
-            .select(`
-        *,
-        vehicle:vehicles(title, slug)
-      `)
+            .select('*')
             .order('created_at', { ascending: false });
 
-        return { data: data as AdminLead[] | null, error };
+        if (error) return { data: null, error };
+        const attached = await attachLeadListings(supabase, data ?? [], 'id,title,slug,listing_type');
+        return { data: attached.data as AdminLead[] | null, error: attached.error };
     });
 }
 

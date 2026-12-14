@@ -8,6 +8,7 @@ import { createLogger } from '@/lib/logger';
 import type { Vehicle, VehicleImage, VehicleFilters, Branch, VehicleWithImages, ListingType } from '@/types/database';
 import type { FetchVehiclesResult } from '@/types/vehicles';
 import type { ApiResponse } from '@/types/api';
+import { deleteVehicleImagesFromStorage, getVehicleImageTable } from '@/services/vehicleImages';
 
 const logger = createLogger('VehiclesAPI');
 const ITEMS_PER_PAGE = 50;
@@ -16,58 +17,12 @@ type CatalogVehicle = VehicleWithImages & { listing_type: ListingType; category?
 
 async function fetchCatalogRows(includeUnavailable: boolean): Promise<CatalogVehicle[]> {
     const supabase = getApiClient().getSupabaseClient() as any;
-    const [trucksResult, vehiclesResult, equipmentResult] = await Promise.all([
-        supabase.from('vehicles').select('*'),
-        supabase.from('generic_vehicles').select('*'),
-        supabase.from('equipment').select('*'),
-    ]);
-    const error = trucksResult.error || vehiclesResult.error || equipmentResult.error;
+    const { data, error } = await supabase.from('catalog_listings').select('*');
     if (error) throw error;
 
-    const trucks = (trucksResult.data ?? []).map((row: any) => ({ ...row, listing_type: 'truck' as const }));
-    const vehicles = (vehiclesResult.data ?? []).map((row: any) => ({ ...row, listing_type: 'vehicle' as const }));
-    const equipment = (equipmentResult.data ?? []).map((row: any) => ({
-        ...row,
-        brand: row.brand || row.category || 'Equipamento',
-        model: row.model || row.title,
-        year_manufacture: row.year_manufacture || 0,
-        year_model: row.year_model || 0,
-        mileage: 0,
-        fuel: 'diesel',
-        transmission: 'manual',
-        axle_config: null,
-        power: null,
-        color: null,
-        fipe_code: null,
-        fipe_value: null,
-        is_special_offer: false,
-        is_semi_new: false,
-        is_single_owner: false,
-        category: row.category,
-        listing_type: 'equipment' as const,
-    }));
-    const rows: CatalogVehicle[] = [...trucks, ...vehicles, ...equipment]
+    return ((data ?? []) as CatalogVehicle[])
         .filter((row) => includeUnavailable || row.status === 'available')
-        .map((row) => ({ ...row, images: [] }));
-
-    if (!rows.length) return rows;
-    const ids = rows.map((row) => row.id);
-    const [truckImages, vehicleImages, equipmentImages] = await Promise.all([
-        supabase.from('vehicle_images').select('*').in('vehicle_id', ids),
-        supabase.from('generic_vehicle_images').select('*').in('vehicle_id', ids),
-        supabase.from('equipment_images').select('*').in('vehicle_id', ids),
-    ]);
-    const imageErrors = truckImages.error || vehicleImages.error || equipmentImages.error;
-    if (imageErrors) throw imageErrors;
-    const imageBuckets: Record<ListingType, VehicleImage[]> = {
-        truck: truckImages.data ?? [],
-        vehicle: vehicleImages.data ?? [],
-        equipment: equipmentImages.data ?? [],
-    };
-    return rows.map((row) => ({
-        ...row,
-        images: (imageBuckets[row.listing_type] ?? []).filter((image) => image.vehicle_id === row.id),
-    }));
+        .map((row) => ({ ...row, images: Array.isArray(row.images) ? row.images : [] }));
 }
 
 function filterCatalogRows(rows: CatalogVehicle[], filters: VehicleFilters): CatalogVehicle[] {
@@ -132,40 +87,47 @@ export async function getVehicles(
 }
 
 /** GET /vehicles/:slug — Get a single vehicle by slug */
-export async function getVehicleBySlug(slug: string): Promise<ApiResponse<VehicleWithImages>> {
+export async function getVehicleBySlug(slug: string, listingType?: ListingType): Promise<ApiResponse<VehicleWithImages>> {
     const client = getApiClient();
     logger.info('Fetching vehicle by slug', { slug });
 
     return client.query<VehicleWithImages>('getVehicleBySlug', async () => {
-        const rows = await fetchCatalogRows(true);
-        return { data: rows.find((row) => row.slug === slug) as VehicleWithImages | undefined ?? null, error: null };
+        const supabase = client.getSupabaseClient() as any;
+        let query = supabase.from('catalog_listings').select('*').eq('slug', slug);
+        if (listingType) query = query.eq('listing_type', listingType);
+        const { data, error } = await query.limit(1).maybeSingle();
+        return { data: data as VehicleWithImages | null, error };
     });
 }
 
 /** GET /vehicles/id/:id — Get a single vehicle by ID */
-export async function getVehicleById(id: string): Promise<ApiResponse<VehicleWithImages>> {
+export async function getVehicleById(id: string, listingType?: ListingType): Promise<ApiResponse<VehicleWithImages>> {
     const client = getApiClient();
     logger.info('Fetching vehicle by ID', { id });
 
     return client.query<VehicleWithImages>('getVehicleById', async () => {
-        const rows = await fetchCatalogRows(true);
-        return { data: rows.find((row) => row.id === id) as VehicleWithImages | undefined ?? null, error: null };
+        const supabase = client.getSupabaseClient() as any;
+        let query = supabase.from('catalog_listings').select('*').eq('id', id);
+        if (listingType) query = query.eq('listing_type', listingType);
+        const { data, error } = await query.limit(1).maybeSingle();
+        return { data: data as VehicleWithImages | null, error };
     });
 }
 
 /** GET /vehicles/:id/images — Get images for a vehicle */
-export async function getVehicleImages(vehicleId: string): Promise<ApiResponse<VehicleImage[]>> {
+export async function getVehicleImages(vehicleId: string, listingType: ListingType): Promise<ApiResponse<VehicleImage[]>> {
     const client = getApiClient();
     logger.debug('Fetching vehicle images', { vehicleId });
 
     return client.query<VehicleImage[]>('getVehicleImages', async () => {
         const supabase = client.getSupabaseClient() as any;
-        const tables = ['vehicle_images', 'generic_vehicle_images', 'equipment_images'];
-        const results = await Promise.all(tables.map((table) => supabase.from(table).select('*').eq('vehicle_id', vehicleId)));
-        const error = results.find((result) => result.error)?.error;
-        const data = results.flatMap((result) => result.data ?? []) as VehicleImage[];
-        data.sort((a, b) => Number(b.is_primary) - Number(a.is_primary) || a.display_order - b.display_order);
-        return { data, error };
+        const { data, error } = await supabase
+            .from(getVehicleImageTable(listingType))
+            .select('*')
+            .eq('vehicle_id', vehicleId);
+        const images = (data ?? []) as VehicleImage[];
+        images.sort((a, b) => Number(b.is_primary) - Number(a.is_primary) || a.display_order - b.display_order);
+        return { data: images, error };
     });
 }
 
@@ -300,6 +262,7 @@ export async function deleteVehicle(id: string, listingType: ListingType = 'truc
 
     return client.query<null>('deleteVehicle', async () => {
         const supabase = client.getSupabaseClient() as any;
+        await deleteVehicleImagesFromStorage(id, listingType);
         const { error } = await supabase.from(listingTable(listingType)).delete().eq('id', id);
         return { data: null, error };
     });

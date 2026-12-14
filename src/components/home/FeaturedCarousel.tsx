@@ -11,10 +11,11 @@ import {
 import { useVehicles } from '@/hooks/useVehicles';
 import { useVehicleImagesBatch } from '@/hooks/useVehicleImages.batch';
 import { formatVehiclePrice, formatMileage } from '@/lib/format';
+import { getVehicleDetailHref, getVehicleIdentityKey } from '@/lib/vehicle-routing';
 
 export function FeaturedCarousel() {
   const { data: vehicles, isLoading } = useVehicles({ isFeatured: true });
-  const vehicleIds = vehicles?.map((v) => v.id) || [];
+  const vehicleIds = vehicles?.map(({ id, listing_type }) => ({ id, listing_type })) || [];
   const { data: imagesMap } = useVehicleImagesBatch(vehicleIds);
 
   if (isLoading) {
@@ -72,12 +73,12 @@ export function FeaturedCarousel() {
         >
           <CarouselContent className="-ml-4">
             {vehicles.slice(0, 8).map((vehicle) => {
-              const primaryImage = imagesMap?.[vehicle.id];
+              const primaryImage = imagesMap?.[getVehicleIdentityKey(vehicle)];
               const imageUrl = primaryImage?.url || 'https://images.unsplash.com/photo-1601584115197-04ecc0da31d7?w=400';
 
               return (
-                <CarouselItem key={vehicle.id} className="pl-4 basis-full sm:basis-1/2 lg:basis-1/4">
-                  <Link to={`/veiculos/${vehicle.slug}`} className="block h-full">
+                <CarouselItem key={getVehicleIdentityKey(vehicle)} className="pl-4 basis-full sm:basis-1/2 lg:basis-1/4">
+                  <Link to={getVehicleDetailHref(vehicle)} className="block h-full">
                     <div className="group bg-white rounded-xl overflow-hidden border border-slate-200 hover:border-blue-300 hover:shadow-md transition-all duration-300 h-full flex flex-col">
                       {/* Image */}
                       <div className="aspect-[4/3] overflow-hidden relative">
@@ -103,7 +104,7 @@ export function FeaturedCarousel() {
                         </h3>
 
                         <p className="text-sm text-slate-500 mb-3">
-                          {vehicle.year_model} • {formatMileage(vehicle.mileage)}
+                          {vehicle.year_model}{vehicle.listing_type !== 'equipment' ? ` · ${formatMileage(vehicle.mileage)}` : ''}
                         </p>
 
                         <div className="mt-auto">

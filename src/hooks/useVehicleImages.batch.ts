@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase_trucks/client';
 import type { ListingType, VehicleImage } from '@/types/database';
+import { getVehicleIdentityKey } from '@/lib/vehicle-routing';
 
 // import { mockImages } from '@/data/mockData';
 
@@ -13,10 +14,11 @@ async function fetchPrimaryImagesForVehicles(
   if (vehicles.length === 0) return {};
 
   const imageMap: Record<string, VehicleImage> = {};
-  const addFirstImages = (images: VehicleImage[] | null) => {
+  const addFirstImages = (images: VehicleImage[] | null, listingType: ListingType) => {
     images?.forEach((image) => {
-      if (!imageMap[image.vehicle_id]) {
-        imageMap[image.vehicle_id] = image;
+      const key = getVehicleIdentityKey({ id: image.vehicle_id, listing_type: listingType });
+      if (!imageMap[key]) {
+        imageMap[key] = image;
       }
     });
   };
@@ -35,7 +37,7 @@ async function fetchPrimaryImagesForVehicles(
       console.error('Error fetching vehicle images:', error);
       return {};
     }
-    addFirstImages(data as VehicleImage[]);
+    addFirstImages(data as VehicleImage[], 'truck');
   }
 
   if (genericVehicleIds.length > 0) {
@@ -49,7 +51,7 @@ async function fetchPrimaryImagesForVehicles(
       console.error('Error fetching vehicle images:', error);
       return {};
     }
-    addFirstImages(data as VehicleImage[]);
+    addFirstImages(data as VehicleImage[], 'vehicle');
   }
 
   if (equipmentIds.length > 0) {
@@ -63,7 +65,7 @@ async function fetchPrimaryImagesForVehicles(
       console.error('Error fetching vehicle images:', error);
       return {};
     }
-    addFirstImages(data as VehicleImage[]);
+    addFirstImages(data as VehicleImage[], 'equipment');
   }
 
   return imageMap;

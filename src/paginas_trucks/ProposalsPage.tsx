@@ -4,6 +4,7 @@ import { FileText, Calendar, Truck, ArrowRight } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useProposals } from '@/hooks/useProposals';
 import { Button } from '@/components/ui/button_trucks';
+import { getVehicleDetailHref } from '@/lib/vehicle-routing';
 import { formatVehiclePrice, formatYear } from '@/lib/format';
 import { Badge } from '@/components/ui/badge';
 
@@ -88,7 +89,7 @@ export default function ProposalsPage() {
                                         {image ? (
                                             <img
                                                 src={image.url}
-                                                alt={vehicle.title}
+                                                alt={vehicle?.title ?? 'Anúncio'}
                                                 className="w-full h-full object-cover"
                                             />
                                         ) : (
@@ -135,7 +136,7 @@ export default function ProposalsPage() {
                                             </div>
 
                                             {vehicle && (
-                                                <Link to={`/veiculos/${vehicle.slug}`}>
+                                                <Link to={getVehicleDetailHref(vehicle)}>
                                                     <Button variant="ghost" size="sm" className="gap-2">
                                                         Ver veículo <ArrowRight className="h-4 w-4" />
                                                     </Button>

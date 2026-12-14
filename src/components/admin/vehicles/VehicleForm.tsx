@@ -66,6 +66,7 @@ interface VehicleFormProps {
 export function VehicleForm({ initialData, onSubmit, isLoading }: VehicleFormProps) {
     const { data: branches } = useBranches();
     const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+    const previewUrls = useMemo(() => selectedFiles.map((file) => URL.createObjectURL(file)), [selectedFiles]);
     const defaultValues = useMemo<VehicleFormInput>(() => ({
         listing_type: initialData?.listing_type || 'truck',
         category: initialData?.category || '',
@@ -102,6 +103,10 @@ export function VehicleForm({ initialData, onSubmit, isLoading }: VehicleFormPro
         setSelectedFiles([]);
     }, [defaultValues, reset]);
 
+    useEffect(() => () => {
+        previewUrls.forEach((previewUrl) => URL.revokeObjectURL(previewUrl));
+    }, [previewUrls]);
+
     const handleFipeSelect = (fipe: any, fullData: any) => {
         form.setValue('brand', fipe.brand || '');
         form.setValue('model', fipe.model || '');
@@ -120,6 +125,7 @@ export function VehicleForm({ initialData, onSubmit, isLoading }: VehicleFormPro
         if (e.target.files) {
             const newFiles = Array.from(e.target.files);
             setSelectedFiles(prev => [...prev, ...newFiles]);
+            e.target.value = '';
         }
     };
 
@@ -565,7 +571,7 @@ export function VehicleForm({ initialData, onSubmit, isLoading }: VehicleFormPro
                             {selectedFiles.map((file, index) => (
                                 <div key={index} className="relative w-32 h-24 rounded-lg overflow-hidden border bg-gray-50">
                                     <img
-                                        src={URL.createObjectURL(file)}
+                                        src={previewUrls[index]}
                                         alt={`Preview ${index}`}
                                         className="w-full h-full object-cover"
                                     />

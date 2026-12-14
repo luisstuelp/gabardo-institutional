@@ -6,7 +6,8 @@ import { createSlice, createAsyncThunk, type PayloadAction } from '@reduxjs/tool
 import { vehiclesApi } from '@/api';
 import { createLogger } from '@/lib/logger';
 import type { VehiclesState } from '@/types/vehicles';
-import type { Vehicle, VehicleFilters } from '@/types/database';
+import type { ListingType, Vehicle, VehicleFilters } from '@/types/database';
+import { getVehicleIdentityKey } from '@/lib/vehicle-routing';
 
 const logger = createLogger('VehiclesSlice');
 
@@ -86,9 +87,9 @@ export const fetchPublicVehicles = createAsyncThunk(
 /** Async thunk: Fetch a single vehicle by slug */
 export const fetchVehicleBySlug = createAsyncThunk(
     'vehicles/fetchBySlug',
-    async (slug: string, { rejectWithValue }) => {
-        logger.info('Dispatching fetchVehicleBySlug', { slug });
-        const result = await vehiclesApi.getVehicleBySlug(slug);
+    async ({ slug, listingType }: { slug: string; listingType?: ListingType }, { rejectWithValue }) => {
+        logger.info('Dispatching fetchVehicleBySlug', { slug, listingType });
+        const result = await vehiclesApi.getVehicleBySlug(slug, listingType);
         if (result.error) {
             return rejectWithValue(result.error.message);
         }
@@ -99,9 +100,9 @@ export const fetchVehicleBySlug = createAsyncThunk(
 /** Async thunk: Fetch a single vehicle by ID */
 export const fetchVehicleById = createAsyncThunk(
     'vehicles/fetchById',
-    async (id: string, { rejectWithValue }) => {
-        logger.info('Dispatching fetchVehicleById', { id });
-        const result = await vehiclesApi.getVehicleById(id);
+    async ({ id, listingType }: { id: string; listingType?: ListingType }, { rejectWithValue }) => {
+        logger.info('Dispatching fetchVehicleById', { id, listingType });
+        const result = await vehiclesApi.getVehicleById(id, listingType);
         if (result.error) {
             return rejectWithValue(result.error.message);
         }
@@ -211,8 +212,8 @@ const vehiclesSlice = createSlice({
                         state.publicItems = newVehicles;
                     } else {
                         // Append uniquely
-                        const existingIds = new Set(state.publicItems.map(v => v.id));
-                        const uniqueNew = newVehicles.filter(v => !existingIds.has(v.id));
+                        const existingIds = new Set(state.publicItems.map(getVehicleIdentityKey));
+                        const uniqueNew = newVehicles.filter((vehicle) => !existingIds.has(getVehicleIdentityKey(vehicle)));
                         state.publicItems = [...state.publicItems, ...uniqueNew];
                     }
 
@@ -235,7 +236,7 @@ const vehiclesSlice = createSlice({
                 state.error = null;
                 state.selectedVehicle = null;
                 state.selectedVehicleRequestId = action.meta.requestId;
-                state.selectedVehicleQueryKey = `slug:${action.meta.arg}`;
+                state.selectedVehicleQueryKey = `slug:${action.meta.arg.listingType ?? '*'}:${action.meta.arg.slug}`;
                 state.isLoadingSelectedVehicle = true;
                 state.selectedVehicleError = null;
             })
@@ -267,7 +268,7 @@ const vehiclesSlice = createSlice({
                 state.error = null;
                 state.selectedVehicle = null;
                 state.selectedVehicleRequestId = action.meta.requestId;
-                state.selectedVehicleQueryKey = `id:${action.meta.arg}`;
+                state.selectedVehicleQueryKey = `id:${action.meta.arg.listingType ?? '*'}:${action.meta.arg.id}`;
                 state.isLoadingSelectedVehicle = true;
                 state.selectedVehicleError = null;
             })
@@ -311,7 +312,7 @@ const vehiclesSlice = createSlice({
                 if (state.selectedVehicle && isSameVehicle(state.selectedVehicle, action.payload)) {
                     state.selectedVehicle = action.payload;
                 }
-                if (state.selectedVehicleQueryKey === `id:${action.payload.id}`) {
+                if (state.selectedVehicleQueryKey === `id:${action.payload.listing_type ?? 'truck'}:${action.payload.id}`) {
                     state.selectedVehicle = action.payload;
                     state.selectedVehicleRequestId = null;
                     state.isLoadingSelectedVehicle = false;
@@ -332,7 +333,10 @@ const vehiclesSlice = createSlice({
             if (state.selectedVehicle && isSameVehicle(state.selectedVehicle, deletedVehicle)) {
                 state.selectedVehicle = null;
             }
-            if (state.selectedVehicleQueryKey === `id:${action.payload.id}`) {
+            if (
+                state.selectedVehicleQueryKey === `id:${deletedVehicle.listing_type}:${action.payload.id}`
+                || state.selectedVehicleQueryKey === `id:*:${action.payload.id}`
+            ) {
                 state.selectedVehicle = null;
                 state.selectedVehicleRequestId = null;
                 state.isLoadingSelectedVehicle = false;

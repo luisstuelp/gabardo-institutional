@@ -13,6 +13,7 @@ import { supabase } from '@/integrations/supabase_trucks/client';
 import { Vehicle, Branch } from '@/types/database';
 import { formatVehiclePrice, formatYear } from '@/lib/format';
 import { useAuth } from '@/contexts/AuthContext';
+import { getListingTypeLabel } from '@/lib/vehicle-routing';
 
 const leadSchema = z.object({
   name: z.string().min(3, 'Nome deve ter pelo menos 3 caracteres'),
@@ -42,7 +43,7 @@ export function LeadModal({ open, onOpenChange, vehicle, branch }: LeadModalProp
       phone: '',
       email: '',
       message: vehicle
-        ? `Olá! Tenho interesse no caminhão ${vehicle.title} (${formatYear(vehicle.year_manufacture, vehicle.year_model)}) - ${formatVehiclePrice(vehicle.price)}.`
+        ? `Olá! Tenho interesse neste anúncio de ${getListingTypeLabel(vehicle.listing_type).toLowerCase()} ${vehicle.title} (${formatYear(vehicle.year_manufacture, vehicle.year_model)}) - ${formatVehiclePrice(vehicle.price)}.`
         : '',
     },
   });
@@ -51,12 +52,16 @@ export function LeadModal({ open, onOpenChange, vehicle, branch }: LeadModalProp
     setIsSubmitting(true);
 
     try {
+      const listingType = vehicle?.listing_type ?? 'truck';
       const { error } = await supabase.from('leads').insert({
         name: data.name,
         phone: data.phone,
         email: data.email || null,
         message: data.message || null,
-        vehicle_id: vehicle?.id || null,
+        listing_type: listingType,
+        vehicle_id: vehicle && listingType === 'truck' ? vehicle.id : null,
+        generic_vehicle_id: vehicle && listingType === 'vehicle' ? vehicle.id : null,
+        equipment_id: vehicle && listingType === 'equipment' ? vehicle.id : null,
         branch_id: branch?.id || vehicle?.branch_id || null,
         user_id: user?.id || null,
         source: 'website',

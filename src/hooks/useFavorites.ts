@@ -3,6 +3,19 @@ import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchFavorites, addFavorite, clearFavorites, removeFavorite as removeFavoriteThunk } from '@/store/slices/favoritesSlice';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
+import type { ListingType } from '@/types/database';
+import { getVehicleIdentityKey } from '@/lib/vehicle-routing';
+
+function getFavoriteVehicleId(favorite: {
+  listing_type: ListingType;
+  vehicle_id: string | null;
+  generic_vehicle_id?: string | null;
+  equipment_id?: string | null;
+}) {
+  if (favorite.listing_type === 'vehicle') return favorite.generic_vehicle_id;
+  if (favorite.listing_type === 'equipment') return favorite.equipment_id;
+  return favorite.vehicle_id;
+}
 
 export function useFavorites() {
   const { user } = useAuth();
@@ -17,17 +30,21 @@ export function useFavorites() {
     }
   }, [dispatch, user]);
 
-  const favoriteVehicleIds = new Set(items.map((f) => f.vehicle_id));
+  const favoriteKeys = new Set(items.flatMap((favorite) => {
+    const vehicleId = getFavoriteVehicleId(favorite);
+    return vehicleId ? [getVehicleIdentityKey({ id: vehicleId, listing_type: favorite.listing_type })] : [];
+  }));
 
-  const toggleFavorite = useCallback(async (vehicleId: string) => {
+  const toggleFavorite = useCallback(async (vehicleId: string, listingType: ListingType = 'truck') => {
     if (!user) {
-      toast.error('Faça login para salvar favoritos');
+      toast.error('FaÃ§a login para salvar favoritos');
       return;
     }
 
-    if (favoriteVehicleIds.has(vehicleId)) {
+    const favoriteKey = getVehicleIdentityKey({ id: vehicleId, listing_type: listingType });
+    if (favoriteKeys.has(favoriteKey)) {
       try {
-        await dispatch(removeFavoriteThunk({ userId: user.id, vehicleId })).unwrap();
+        await dispatch(removeFavoriteThunk({ userId: user.id, vehicleId, listingType })).unwrap();
         toast.success('Removido dos favoritos');
       } catch (error) {
         console.error('Error removing favorite:', error);
@@ -35,16 +52,17 @@ export function useFavorites() {
       }
     } else {
       try {
-        await dispatch(addFavorite({ userId: user.id, vehicleId })).unwrap();
+        await dispatch(addFavorite({ userId: user.id, vehicleId, listingType })).unwrap();
         toast.success('Adicionado aos favoritos');
       } catch (error) {
         console.error('Error adding favorite:', error);
         toast.error('Erro ao adicionar aos favoritos');
       }
     }
-  }, [dispatch, user, favoriteVehicleIds]);
+  }, [dispatch, user, favoriteKeys]);
 
-  const isFavorite = useCallback((vehicleId: string) => favoriteVehicleIds.has(vehicleId), [favoriteVehicleIds]);
+  const isFavorite = useCallback((vehicleId: string, listingType: ListingType = 'truck') =>
+    favoriteKeys.has(getVehicleIdentityKey({ id: vehicleId, listing_type: listingType })), [favoriteKeys]);
 
   return {
     favorites: items,

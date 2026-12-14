@@ -2,7 +2,6 @@ import { useState, useMemo, useCallback } from 'react';
 import { useSearchParams } from '@/lib/next-router-compat';
 import { LayoutGrid, List, Truck } from 'lucide-react';
 import { useInfiniteVehicles } from '@/hooks/useInfiniteVehicles';
-import { useVehicleImagesBatch } from '@/hooks/useVehicleImages.batch';
 import { useFavorites } from '@/hooks/useFavorites';
 import { VehicleFilters } from '@/types/database';
 import { VehicleCard } from '@/components/vehicles/VehicleCard';
@@ -22,6 +21,7 @@ import {
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { ScrollToTopButton } from '@/components/ui/scroll-to-top-button';
+import { getVehicleIdentityKey } from '@/lib/vehicle-routing';
 
 const ITEMS_PER_PAGE = 12;
 
@@ -67,13 +67,6 @@ export default function CatalogPage() {
 
   // Favorites
   const { toggleFavorite, isFavorite } = useFavorites();
-
-  // Get vehicle IDs for batch image fetch
-  const vehiclesForImages = useMemo(
-    () => vehicles.map(({ id, listing_type }) => ({ id, listing_type })),
-    [vehicles]
-  );
-  const { data: imagesMap = {}, isLoading: areImagesLoading } = useVehicleImagesBatch(vehiclesForImages);
 
   // Load more callback
   const handleLoadMore = useCallback(() => {
@@ -261,12 +254,12 @@ export default function CatalogPage() {
                 >
                   {vehicles.map((vehicle) => (
                     <VehicleCard
-                      key={vehicle.id}
+                      key={getVehicleIdentityKey(vehicle)}
                       vehicle={vehicle}
-                      image={imagesMap[vehicle.id]}
+                      image={vehicle.images[0]}
                       showPhotoLoader
-                      isPhotoSourceLoading={areImagesLoading}
-                      isFavorite={isFavorite(vehicle.id)}
+                      isPhotoSourceLoading={false}
+                      isFavorite={isFavorite(vehicle.id, vehicle.listing_type)}
                       onFavorite={toggleFavorite}
                     />
                   ))}

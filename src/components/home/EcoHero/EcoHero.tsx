@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase_trucks/client';
 import type { VehicleWithImages } from '@/types/database';
 import { ArrowUpRight } from 'lucide-react';
 import { formatVehiclePrice } from '@/lib/format';
+import { getVehicleDetailHref } from '@/lib/vehicle-routing';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
 
@@ -23,13 +24,13 @@ export const EcoHero = () => {
     useEffect(() => {
         const fetchVehicles = async () => {
             const { data, error } = await supabase
-                .from('vehicles')
-                .select(`*, images:vehicle_images(*)`)
+                .from('catalog_listings')
+                .select('*')
                 .eq('status', 'available')
                 .or('is_featured.eq.true,is_special_offer.eq.true')
                 .order('is_special_offer', { ascending: false })
                 .limit(5);
-            if (!error && data) setVehicles(data as VehicleWithImages[]);
+            if (!error && data) setVehicles(data as unknown as VehicleWithImages[]);
             setLoading(false);
         };
         fetchVehicles();
@@ -130,10 +131,12 @@ export const EcoHero = () => {
                                 <p className="text-neutral-600 uppercase tracking-widest text-xs mb-1">Ano</p>
                                 <p className="text-white font-light">{vehicle.year_manufacture}/{vehicle.year_model}</p>
                             </div>
-                            <div>
-                                <p className="text-neutral-600 uppercase tracking-widest text-xs mb-1">Quilometragem</p>
-                                <p className="text-white font-light">{vehicle.mileage.toLocaleString('pt-BR')} km</p>
-                            </div>
+                            {vehicle.listing_type !== 'equipment' && (
+                                <div>
+                                    <p className="text-neutral-600 uppercase tracking-widest text-xs mb-1">Quilometragem</p>
+                                    <p className="text-white font-light">{vehicle.mileage.toLocaleString('pt-BR')} km</p>
+                                </div>
+                            )}
                             {vehicle.axle_config && (
                                 <div>
                                     <p className="text-neutral-600 uppercase tracking-widest text-xs mb-1">Configuração</p>
@@ -144,7 +147,7 @@ export const EcoHero = () => {
 
                         <div className="flex gap-4">
                             <Link
-                                to={`/veiculos/${vehicle.slug}`}
+                                to={getVehicleDetailHref(vehicle)}
                                 className="group inline-flex items-center gap-2 px-6 py-3 bg-white text-neutral-900 text-sm font-medium tracking-wide hover:bg-neutral-100 transition-colors"
                             >
                                 Detalhes

@@ -31,6 +31,7 @@ import {
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useAdminVehicles } from '@/hooks/useAdminVehicles';
+import { getVehicleDetailHref, getVehicleIdentityKey } from '@/lib/vehicle-routing';
 import { Plus, MoreHorizontal, Pencil, Trash2, Search, Eye, ListFilter } from 'lucide-react';
 import { formatVehiclePrice } from '@/lib/format';
 import styles from './AdminVehiclesPage.module.css';
@@ -176,7 +177,7 @@ export default function AdminVehiclesPage() {
                             filteredVehicles.map((vehicle) => {
                                 const image = vehicle.images?.find(i => i.is_primary) || vehicle.images?.[0];
                                 return (
-                                    <TableRow key={vehicle.id} className="hover:bg-slate-50/50 border-b border-slate-50 transition-colors">
+                                    <TableRow key={getVehicleIdentityKey(vehicle)} className="hover:bg-slate-50/50 border-b border-slate-50 transition-colors">
                                         <TableCell className="pl-6 py-3">
                                             <div className="h-12 w-20 bg-slate-100 rounded-lg overflow-hidden border border-slate-100">
                                                 {image ? (
@@ -213,13 +214,13 @@ export default function AdminVehiclesPage() {
                                                 </DropdownMenuTrigger>
                                                 <DropdownMenuContent align="end" className="rounded-xl shadow-lg border-slate-100 p-2">
                                                     <DropdownMenuLabel className="px-2 py-1.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Ações</DropdownMenuLabel>
-                                                    <Link to={`/admin/veiculos/veiculos/${vehicle.id}`}>
+                                                    <Link to={`/admin/veiculos/veiculos/${vehicle.id}?tipo=${vehicle.listing_type ?? 'truck'}`}>
                                                         <DropdownMenuItem className="rounded-lg cursor-pointer">
                                                             <Pencil className="mr-2 h-4 w-4 text-blue-500" />
                                                             Editar
                                                         </DropdownMenuItem>
                                                     </Link>
-                                                    <Link to={`/veiculos/${vehicle.slug}`} target="_blank">
+                                                    <Link to={getVehicleDetailHref(vehicle)} target="_blank">
                                                         <DropdownMenuItem className="rounded-lg cursor-pointer">
                                                             <Eye className="mr-2 h-4 w-4 text-emerald-500" />
                                                             Ver no Site

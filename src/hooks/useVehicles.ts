@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchVehicles, fetchVehicleBySlug } from '@/store/slices/vehiclesSlice';
-import type { VehicleFilters } from '@/types/database';
+import type { ListingType, VehicleFilters } from '@/types/database';
 
 export function useVehicles(filters: VehicleFilters = {}) {
   const dispatch = useAppDispatch();
@@ -28,7 +28,7 @@ export function useVehicles(filters: VehicleFilters = {}) {
   };
 }
 
-export function useVehicle(slug: string | undefined) {
+export function useVehicle(slug: string | undefined, listingType?: ListingType) {
   const dispatch = useAppDispatch();
   const {
     selectedVehicle,
@@ -39,17 +39,17 @@ export function useVehicle(slug: string | undefined) {
 
   useEffect(() => {
     if (slug) {
-      dispatch(fetchVehicleBySlug(slug));
+      dispatch(fetchVehicleBySlug({ slug, listingType }));
     }
-  }, [dispatch, slug]);
+  }, [dispatch, slug, listingType]);
 
   const retry = useCallback(() => {
     if (slug) {
-      void dispatch(fetchVehicleBySlug(slug));
+      void dispatch(fetchVehicleBySlug({ slug, listingType }));
     }
-  }, [dispatch, slug]);
+  }, [dispatch, slug, listingType]);
 
-  const queryKey = slug ? `slug:${slug}` : null;
+  const queryKey = slug ? `slug:${listingType ?? '*'}:${slug}` : null;
   const isCurrentQuery = queryKey !== null && selectedVehicleQueryKey === queryKey;
 
   return {

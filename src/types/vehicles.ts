@@ -13,23 +13,28 @@ export interface FetchVehiclesResult {
 
 /** A lead with its associated vehicle and images (for proposals page) */
 export interface LeadWithVehicle extends Lead {
-    vehicle: Vehicle & {
+    vehicle: (Vehicle & {
         images: VehicleImage[];
-    };
+    }) | null;
 }
 
 /** Admin lead view — lead joined with minimal vehicle info */
 export interface AdminLead extends Lead {
     vehicle: {
+        id: string;
         title: string;
         slug: string;
+        listing_type: import('./database').ListingType;
     } | null;
 }
 
 /** Minimal favorite record returned from the database */
 export interface FavoriteRecord {
     id: string;
-    vehicle_id: string;
+    listing_type: import('./database').ListingType;
+    vehicle_id: string | null;
+    generic_vehicle_id?: string | null;
+    equipment_id?: string | null;
 }
 
 /** Props for the VehicleCard component */

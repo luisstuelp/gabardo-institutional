@@ -1,5 +1,6 @@
 /** Favorites use the HTTP-only local trucks-user session, never Supabase Auth. */
 import type { FavoriteRecord } from '@/types/vehicles';
+import type { ListingType } from '@/types/database';
 import type { ApiResponse } from '@/types/api';
 
 async function request<T>(url: string, init?: RequestInit): Promise<ApiResponse<T>> {
@@ -23,13 +24,14 @@ export async function getFavorites(_userId: string): Promise<ApiResponse<Favorit
     return request<FavoriteRecord[]>('/api/trucks/favorites');
 }
 
-export async function addFavorite(_userId: string, vehicleId: string): Promise<ApiResponse<FavoriteRecord>> {
+export async function addFavorite(_userId: string, vehicleId: string, listingType: ListingType): Promise<ApiResponse<FavoriteRecord>> {
     return request<FavoriteRecord>('/api/trucks/favorites', {
         method: 'POST',
-        body: JSON.stringify({ vehicleId }),
+        body: JSON.stringify({ vehicleId, listingType }),
     });
 }
 
-export async function removeFavorite(_userId: string, vehicleId: string): Promise<ApiResponse<null>> {
-    return request<null>(`/api/trucks/favorites?vehicleId=${encodeURIComponent(vehicleId)}`, { method: 'DELETE' });
+export async function removeFavorite(_userId: string, vehicleId: string, listingType: ListingType): Promise<ApiResponse<null>> {
+    const params = new URLSearchParams({ vehicleId, listingType });
+    return request<null>(`/api/trucks/favorites?${params.toString()}`, { method: 'DELETE' });
 }

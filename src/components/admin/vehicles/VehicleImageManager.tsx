@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Loader2, Trash2, Star, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ListingType } from '@/types/database';
+import { deleteVehicleImage, getVehicleImageTable, uploadVehicleImages } from '@/services/vehicleImages';
 
 interface VehicleImageManagerProps {
     vehicleId: string;
@@ -15,14 +16,8 @@ interface VehicleImageManagerProps {
 export function VehicleImageManager({ vehicleId, listingType }: VehicleImageManagerProps) {
     const queryClient = useQueryClient();
     const [uploading, setUploading] = useState(false);
-    const table =
-        listingType === 'truck'
-            ? 'vehicle_images'
-            : listingType === 'equipment'
-                ? 'equipment_images'
-                : 'generic_vehicle_images';
+    const table = getVehicleImageTable(listingType);
 
-    // Fetch images
     const { data: images, isLoading } = useQuery({
         queryKey: ['admin-vehicle-images', listingType, vehicleId],
         queryFn: async () => {
@@ -41,79 +36,60 @@ export function VehicleImageManager({ vehicleId, listingType }: VehicleImageMana
         queryClient.invalidateQueries({ queryKey: ['vehicle-images-batch'] }),
     ]);
 
-    // Upload mutation
     const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+        const input = event.currentTarget;
         try {
             setUploading(true);
-            const files = event.target.files;
+            const files = input.files;
             if (!files || files.length === 0) return;
 
-            for (const file of Array.from(files)) {
-                const fileExt = file.name.split('.').pop();
-                const fileName = `${vehicleId}/${Math.random()}.${fileExt}`;
-
-                // 1. Upload to Storage
-                const { error: uploadError } = await supabase.storage
-                    .from('vehicles')
-                    .upload(fileName, file);
-
-                if (uploadError) throw uploadError;
-
-                // 2. Get Public URL
-                const { data: { publicUrl } } = supabase.storage
-                    .from('vehicles')
-                    .getPublicUrl(fileName);
-
-                // 3. Insert into Table
-                const { error: dbError } = await supabase
-                    .from(table)
-                    .insert({
-                        vehicle_id: vehicleId,
-                        url: publicUrl,
-                        is_primary: false, // Default to false
-                        display_order: (images?.length || 0) + 1
-                    });
-
-                if (dbError) throw dbError;
-            }
-
+            await uploadVehicleImages(vehicleId, Array.from(files), listingType);
             toast.success('Imagens enviadas com sucesso!');
             await invalidateImageCaches();
         } catch (error) {
             console.error('Upload error:', error);
-            toast.error('Erro ao enviar imagem. Verifique se o bucket "vehicles" existe e é público.');
+            toast.error('Erro ao enviar imagem. Verifique o bucket de imagens e tente novamente.');
         } finally {
             setUploading(false);
-            // Reset input
-            event.target.value = '';
+            input.value = '';
         }
     };
 
-    // Delete mutation
     const deleteImage = useMutation({
-        mutationFn: async (imageId: string) => {
-            const { error } = await supabase.from(table).delete().eq('id', imageId);
-            if (error) throw error;
-        },
+        mutationFn: (imageId: string) => deleteVehicleImage(vehicleId, imageId, listingType),
         onSuccess: () => {
             toast.success('Imagem removida');
             void invalidateImageCaches();
-        }
+        },
+        onError: (error) => {
+            console.error('Image deletion error:', error);
+            toast.error('Erro ao remover imagem. Tente novamente.');
+        },
     });
 
-    // Set Primary mutation
     const setPrimary = useMutation({
         mutationFn: async (imageId: string) => {
-            // 1. Reset all to false
-            await supabase.from(table).update({ is_primary: false }).eq('vehicle_id', vehicleId);
-            // 2. Set target to true
-            const { error } = await supabase.from(table).update({ is_primary: true }).eq('id', imageId);
-            if (error) throw error;
+            const { error: resetError } = await supabase
+                .from(table)
+                .update({ is_primary: false })
+                .eq('vehicle_id', vehicleId);
+            if (resetError) throw resetError;
+
+            const { error: primaryError } = await supabase
+                .from(table)
+                .update({ is_primary: true })
+                .eq('id', imageId)
+                .eq('vehicle_id', vehicleId);
+            if (primaryError) throw primaryError;
         },
         onSuccess: () => {
             toast.success('Imagem principal definida');
             void invalidateImageCaches();
-        }
+        },
+        onError: (error) => {
+            console.error('Primary image update error:', error);
+            toast.error('Erro ao definir imagem principal. Tente novamente.');
+        },
     });
 
     return (
@@ -131,9 +107,7 @@ export function VehicleImageManager({ vehicleId, listingType }: VehicleImageMana
                         disabled={uploading}
                     />
                 </Button>
-                <span className="text-sm text-muted-foreground">
-                    Suporta JPG, PNG, WEBP
-                </span>
+                <span className="text-sm text-muted-foreground">Suporta JPG, PNG, WEBP</span>
             </div>
 
             {isLoading ? (
@@ -142,23 +116,19 @@ export function VehicleImageManager({ vehicleId, listingType }: VehicleImageMana
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     {images?.map((img) => (
                         <div key={img.id} className="relative group rounded-lg overflow-hidden border bg-gray-50 aspect-video">
-                            <img src={img.url} alt="Vehicle" className="w-full h-full object-cover" />
+                            <img src={img.url} alt={img.alt || 'Imagem do anúncio'} className="w-full h-full object-cover" />
 
                             <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
                                 <Button
                                     size="icon"
-                                    variant={img.is_primary ? "default" : "secondary"}
-                                    className={img.is_primary ? "bg-blue-600 hover:bg-blue-700" : ""}
+                                    variant={img.is_primary ? 'default' : 'secondary'}
+                                    className={img.is_primary ? 'bg-blue-600 hover:bg-blue-700' : ''}
                                     onClick={() => setPrimary.mutate(img.id)}
                                     title="Definir como Principal"
                                 >
-                                    <Star className={`h-4 w-4 ${img.is_primary ? "fill-white" : ""}`} />
+                                    <Star className={`h-4 w-4 ${img.is_primary ? 'fill-white' : ''}`} />
                                 </Button>
-                                <Button
-                                    size="icon"
-                                    variant="destructive"
-                                    onClick={() => deleteImage.mutate(img.id)}
-                                >
+                                <Button size="icon" variant="destructive" onClick={() => deleteImage.mutate(img.id)}>
                                     <Trash2 className="h-4 w-4" />
                                 </Button>
                             </div>

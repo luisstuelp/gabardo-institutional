@@ -8,6 +8,7 @@ import { useVehicleImagesBatch } from '@/hooks/useVehicleImages.batch';
 import { VehicleCard } from '@/components/vehicles/VehicleCard';
 import { VehicleGridSkeleton } from '@/components/catalog/VehicleGridSkeleton';
 import { Button } from '@/components/ui/button_trucks';
+import { getVehicleIdentityKey } from '@/lib/vehicle-routing';
 
 export default function FavoritesPage() {
   const navigate = useNavigate();
@@ -23,12 +24,18 @@ export default function FavoritesPage() {
   }, [user, authLoading, navigate]);
 
   // Filter vehicles that are in favorites
-  const favoriteVehicles = allVehicles.filter((v) =>
-    favorites.some((f) => f.vehicle_id === v.id)
-  );
+  const favoriteVehicles = allVehicles.filter((vehicle) => favorites.some((favorite) => {
+    const listingType = favorite.listing_type ?? 'truck';
+    const favoriteVehicleId = listingType === 'equipment'
+      ? favorite.equipment_id
+      : listingType === 'vehicle'
+        ? favorite.generic_vehicle_id
+        : favorite.vehicle_id;
+    return listingType === (vehicle.listing_type ?? 'truck') && favoriteVehicleId === vehicle.id;
+  }));
 
   // Get images for favorite vehicles
-  const vehicleIds = favoriteVehicles.map((v) => v.id);
+  const vehicleIds = favoriteVehicles.map(({ id, listing_type }) => ({ id, listing_type }));
   const { data: imagesMap = {} } = useVehicleImagesBatch(vehicleIds);
 
   const isLoading = authLoading || favoritesLoading || vehiclesLoading;
@@ -84,10 +91,10 @@ export default function FavoritesPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
           {favoriteVehicles.map((vehicle) => (
             <VehicleCard
-              key={vehicle.id}
+              key={getVehicleIdentityKey(vehicle)}
               vehicle={vehicle}
-              image={imagesMap[vehicle.id]}
-              isFavorite={isFavorite(vehicle.id)}
+              image={imagesMap[getVehicleIdentityKey(vehicle)]}
+              isFavorite={isFavorite(vehicle.id, vehicle.listing_type)}
               onFavorite={toggleFavorite}
             />
           ))}
