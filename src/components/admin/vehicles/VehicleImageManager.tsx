@@ -36,6 +36,11 @@ export function VehicleImageManager({ vehicleId, listingType }: VehicleImageMana
         },
     });
 
+    const invalidateImageCaches = () => Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['admin-vehicle-images', listingType, vehicleId] }),
+        queryClient.invalidateQueries({ queryKey: ['vehicle-images-batch'] }),
+    ]);
+
     // Upload mutation
     const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
         try {
@@ -73,7 +78,7 @@ export function VehicleImageManager({ vehicleId, listingType }: VehicleImageMana
             }
 
             toast.success('Imagens enviadas com sucesso!');
-            queryClient.invalidateQueries({ queryKey: ['admin-vehicle-images', listingType, vehicleId] });
+            await invalidateImageCaches();
         } catch (error) {
             console.error('Upload error:', error);
             toast.error('Erro ao enviar imagem. Verifique se o bucket "vehicles" existe e é público.');
@@ -92,7 +97,7 @@ export function VehicleImageManager({ vehicleId, listingType }: VehicleImageMana
         },
         onSuccess: () => {
             toast.success('Imagem removida');
-            queryClient.invalidateQueries({ queryKey: ['admin-vehicle-images', listingType, vehicleId] });
+            void invalidateImageCaches();
         }
     });
 
@@ -107,7 +112,7 @@ export function VehicleImageManager({ vehicleId, listingType }: VehicleImageMana
         },
         onSuccess: () => {
             toast.success('Imagem principal definida');
-            queryClient.invalidateQueries({ queryKey: ['admin-vehicle-images', listingType, vehicleId] });
+            void invalidateImageCaches();
         }
     });
 

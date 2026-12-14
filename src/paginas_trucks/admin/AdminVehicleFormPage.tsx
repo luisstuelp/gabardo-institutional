@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useParams, useNavigate } from '@/lib/next-router-compat';
 import { useAdminVehicle, useAdminVehicleMutations } from '@/hooks/useAdminVehicles';
 import { VehicleForm, VehicleFormValues } from '@/components/admin/vehicles/VehicleForm';
@@ -15,6 +16,7 @@ export default function AdminVehicleFormPage() {
     const { id } = useParams();
     const navigate = useNavigate();
     const dispatch = useAppDispatch();
+    const queryClient = useQueryClient();
     const isEditing = !!id;
 
     const { data: vehicle, isLoading: isFetching, error: vehicleError } = useAdminVehicle(id);
@@ -32,6 +34,10 @@ export default function AdminVehicleFormPage() {
                 await updateVehicle({ id, data });
                 if (files && files.length > 0) {
                     await uploadVehicleImages(id, files, data.listing_type);
+                    await Promise.all([
+                        queryClient.invalidateQueries({ queryKey: ['admin-vehicle-images', data.listing_type, id] }),
+                        queryClient.invalidateQueries({ queryKey: ['vehicle-images-batch'] }),
+                    ]);
                 }
                 dispatch(clearSelectedVehicle());
                 navigate('/admin/veiculos/veiculos');
@@ -42,6 +48,7 @@ export default function AdminVehicleFormPage() {
                 }
                 if (files && files.length > 0) {
                     await uploadVehicleImages(newVehicle.id, files, data.listing_type);
+                    await queryClient.invalidateQueries({ queryKey: ['vehicle-images-batch'] });
                 }
                 dispatch(clearSelectedVehicle());
             }

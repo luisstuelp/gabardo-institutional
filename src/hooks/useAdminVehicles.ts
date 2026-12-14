@@ -13,6 +13,15 @@ import { toast } from 'sonner';
 
 export type VehicleFormData = Omit<Vehicle, 'id' | 'created_at' | 'updated_at'>;
 
+function slugifyVehicle(value: string): string {
+    return value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '') || 'veiculo';
+}
+
 export function useAdminVehicles() {
     const dispatch = useAppDispatch();
     const { items, isLoading, error } = useAppSelector((state) => state.vehicles);
@@ -73,15 +82,18 @@ export function useAdminVehicle(id: string | undefined) {
 
 export function useAdminVehicleMutations() {
     const dispatch = useAppDispatch();
+    const existingVehicles = useAppSelector((state) => state.vehicles.items);
 
     const createVehicle = useCallback(async (data: any) => {
         try {
-            // Check if slug generation is needed here or in API?
-            // API/Slice expects Partial<Vehicle>.
-            // Old hook generated slug. We should probably keep that logic or move to thunk.
-            // The thunk just passes data to API. API insert passes data.
-            // Let's generate slug here to be safe/consistent with old behavior.
-            const slug = data.slug || data.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+            const baseSlug = slugifyVehicle(data.slug || data.title || 'veiculo');
+            const existingSlugs = new Set(existingVehicles.map((vehicle) => vehicle.slug));
+            let slug = baseSlug;
+            let suffix = 2;
+            while (existingSlugs.has(slug)) {
+                slug = `${baseSlug}-${suffix}`;
+                suffix += 1;
+            }
 
             const result = await dispatch(createVehicleThunk({ ...data, slug, status: 'available' })).unwrap();
             toast.success('Veículo criado com sucesso');
@@ -91,7 +103,7 @@ export function useAdminVehicleMutations() {
             toast.error('Erro ao criar veículo');
             throw err;
         }
-    }, [dispatch]);
+    }, [dispatch, existingVehicles]);
 
     const updateVehicle = useCallback(async ({ id, data }: { id: string; data: any }) => {
         try {
