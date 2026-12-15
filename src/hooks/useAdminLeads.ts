@@ -38,6 +38,7 @@ export function useAdminLeads() {
     return {
         leads: items,
         isLoading,
+        error,
         updateStatus: {
             mutate: (vars: { id: string; status: string }) => {
                 updateStatus(vars).catch(() => { });

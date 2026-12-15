@@ -32,7 +32,7 @@ import { ptBR } from 'date-fns/locale';
 import { Link } from '@/lib/next-router-compat';
 
 export default function AdminLeadsPage() {
-    const { leads, isLoading, updateStatus } = useAdminLeads();
+    const { leads, isLoading, error, updateStatus } = useAdminLeads();
     const [statusFilter, setStatusFilter] = useState<string>('all');
 
     const vehicleLeads = leads?.filter(lead => lead.source !== 'contact_page') || [];
@@ -133,6 +133,12 @@ export default function AdminLeadsPage() {
                         {isLoading ? (
                             <TableRow>
                                 <TableCell colSpan={6} className="h-24 text-center">Carregando...</TableCell>
+                            </TableRow>
+                        ) : error ? (
+                            <TableRow>
+                                <TableCell colSpan={6} className="h-24 text-center text-red-600">
+                                    Erro ao carregar as propostas: {error}
+                                </TableCell>
                             </TableRow>
                         ) : filteredLeads?.length === 0 ? (
                             <TableRow>

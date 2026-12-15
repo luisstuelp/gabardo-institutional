@@ -200,14 +200,14 @@ export default function VehicleDetailPage() {
                   >
                     Especificações
                   </TabsTrigger>
-                  {!isEquipment && (
+                  {/*!isEquipment && (
                     <TabsTrigger
                       value="fipe"
                       className="rounded-none border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:bg-transparent data-[state=active]:text-[#122d54] px-5 py-3 font-medium"
                     >
                       Tabela FIPE
                     </TabsTrigger>
-                  )}
+                  )*/}
                 </TabsList>
 
                 <TabsContent value="description" className="p-5">

@@ -7,6 +7,12 @@ type LeadListingReference = {
   equipment_id?: string | null;
 };
 
+const LISTING_TABLES: Record<ListingType, 'vehicles' | 'generic_vehicles' | 'equipment'> = {
+  truck: 'vehicles',
+  vehicle: 'generic_vehicles',
+  equipment: 'equipment',
+};
+
 function getListingReference(lead: LeadListingReference): { listingType: ListingType; listingId: string | null } {
   const listingType = lead.listing_type === 'vehicle' || lead.listing_type === 'equipment' || lead.listing_type === 'truck'
     ? lead.listing_type
@@ -30,22 +36,39 @@ export async function attachLeadListings<T extends LeadListingReference>(supabas
   });
 
   const listingTypes = (Object.keys(groupedIds) as ListingType[]).filter((type) => groupedIds[type].size > 0);
-  const results = await Promise.all(listingTypes.map((listingType) =>
+  const viewResults = await Promise.all(listingTypes.map((listingType) =>
     supabase
       .from('catalog_listings')
       .select(select)
       .eq('listing_type', listingType)
       .in('id', [...groupedIds[listingType]])
   ));
-  const failedResult = results.find((result) => result.error);
-  if (failedResult) return { data: null, error: failedResult.error };
 
   const listingsByKey = new Map<string, Record<string, unknown>>();
-  results.forEach((result) => {
-    (result.data ?? []).forEach((listing: Record<string, unknown> & { id: string; listing_type: ListingType }) => {
-      listingsByKey.set(`${listing.listing_type}:${listing.id}`, listing);
+  if (viewResults.some((result) => result.error)) {
+    // Keep leads readable while the unified view migration is being applied.
+    const tableResults = await Promise.all(listingTypes.map((listingType) =>
+      supabase
+        .from(LISTING_TABLES[listingType])
+        .select('id,title,slug')
+        .in('id', [...groupedIds[listingType]])
+    ));
+    const failedTableResult = tableResults.find((result) => result.error);
+    if (failedTableResult) return { data: null, error: failedTableResult.error };
+
+    tableResults.forEach((result, index) => {
+      const listingType = listingTypes[index];
+      (result.data ?? []).forEach((listing: Record<string, unknown> & { id: string }) => {
+        listingsByKey.set(`${listingType}:${listing.id}`, { ...listing, listing_type: listingType });
+      });
     });
-  });
+  } else {
+    viewResults.forEach((result) => {
+      (result.data ?? []).forEach((listing: Record<string, unknown> & { id: string; listing_type: ListingType }) => {
+        listingsByKey.set(`${listing.listing_type}:${listing.id}`, listing);
+      });
+    });
+  }
 
   return {
     data: leads.map((lead) => {

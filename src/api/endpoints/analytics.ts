@@ -6,6 +6,7 @@ import { getApiClient } from '../client';
 import { createLogger } from '@/lib/logger';
 import type { ApiResponse } from '@/types/api';
 import type { AdminLead } from '@/types/vehicles';
+import { getAdminLeads } from '@/api/endpoints/leads';
 
 const logger = createLogger('AnalyticsAPI');
 
@@ -46,35 +47,21 @@ export async function getDashboardStats(period: DashboardPeriod = '6m'): Promise
                 break;
         }
 
-        // Run queries in parallel
-        const results = await Promise.all([
-            // Total Vehicles
+        // Admin proposal data is read through the server endpoint because the
+        // browser client is intentionally restricted by lead ownership RLS.
+        const leadsResult = await getAdminLeads();
+        if (leadsResult.error) throw new Error(leadsResult.error.message);
+        const allLeads = leadsResult.data ?? [];
+
+        const [vehiclesRes, usersRes] = await Promise.all([
             supabase.from('vehicles').select('*', { count: 'exact', head: true }),
-            // Active Proposals (New + Contacted)
-            supabase.from('leads').select('*', { count: 'exact', head: true }).in('status', ['new', 'contacted']),
-            // Total Users
             supabase.from('user_profiles').select('*', { count: 'exact', head: true }),
-            // Recent Leads (last 5)
-            supabase
-                .from('leads')
-                .select(`
-                    *,
-                    vehicle:vehicles(title, slug)
-                `)
-                .order('created_at', { ascending: false })
-                .limit(5),
-            // Chart Data (Filtered by period)
-            supabase
-                .from('leads')
-                .select('created_at')
-                .gte('created_at', startDate.toISOString())
-                .order('created_at', { ascending: true }),
         ]);
 
-        const [vehiclesRes, proposalsRes, usersRes, leadsRes, chartRes] = results;
+        const leadsInPeriod = allLeads.filter((lead) => new Date(lead.created_at) >= startDate);
 
         // Process Chart Data
-        const chartRawData = (chartRes.data as unknown as { created_at: string }[]) || [];
+        const chartRawData = leadsInPeriod.map(({ created_at }) => ({ created_at }));
 
         // Grouping Logic
         const dataMap = new Map<string, number>();
@@ -123,16 +110,13 @@ export async function getDashboardStats(period: DashboardPeriod = '6m'): Promise
         }));
 
         if (vehiclesRes.error) throw vehiclesRes.error;
-        if (proposalsRes.error) throw proposalsRes.error;
         if (usersRes.error) throw usersRes.error;
-        if (leadsRes.error) throw leadsRes.error;
-        if (chartRes.error) throw chartRes.error;
 
         const stats: DashboardStats = {
             totalVehicles: vehiclesRes.count || 0,
-            activeProposals: proposalsRes.count || 0,
+            activeProposals: allLeads.filter((lead) => lead.status === 'new' || lead.status === 'contacted').length,
             totalUsers: usersRes.count || 0,
-            recentLeads: (leadsRes.data as unknown as AdminLead[]) || [],
+            recentLeads: allLeads.slice(0, 5),
             chartData: chartData,
         };
 

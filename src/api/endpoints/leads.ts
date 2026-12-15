@@ -7,7 +7,6 @@ import { createLogger } from '@/lib/logger';
 import type { Lead } from '@/types/database';
 import type { LeadWithVehicle, AdminLead } from '@/types/vehicles';
 import type { ApiResponse } from '@/types/api';
-import { attachLeadListings } from '@/lib/attachLeadListings';
 
 const logger = createLogger('LeadsAPI');
 
@@ -52,15 +51,12 @@ export async function getAdminLeads(): Promise<ApiResponse<AdminLead[]>> {
     logger.info('Fetching admin leads');
 
     return client.query<AdminLead[]>('getAdminLeads', async () => {
-        const supabase = client.getSupabaseClient();
-        const { data, error } = await supabase
-            .from('leads')
-            .select('*')
-            .order('created_at', { ascending: false });
-
-        if (error) return { data: null, error };
-        const attached = await attachLeadListings(supabase, data ?? [], 'id,title,slug,listing_type');
-        return { data: attached.data as AdminLead[] | null, error: attached.error };
+        const response = await fetch('/api/trucks/admin/leads', { cache: 'no-store' });
+        const result = (await response.json().catch(() => ({}))) as { leads?: AdminLead[]; error?: string };
+        return {
+            data: response.ok ? result.leads ?? [] : null,
+            error: response.ok ? null : { message: result.error ?? 'Não foi possível carregar as propostas.', code: String(response.status) },
+        };
     });
 }
 
@@ -73,14 +69,15 @@ export async function updateLeadStatus(
     logger.info('Updating lead status', { id, status });
 
     return client.query<Lead>('updateLeadStatus', async () => {
-        const supabase = client.getSupabaseClient();
-        const { data, error } = await supabase
-            .from('leads')
-            .update({ status })
-            .eq('id', id)
-            .select()
-            .single();
-
-        return { data: data as Lead | null, error };
+        const response = await fetch('/api/trucks/admin/leads', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id, status }),
+        });
+        const result = (await response.json().catch(() => ({}))) as { lead?: Lead; error?: string };
+        return {
+            data: response.ok ? result.lead ?? null : null,
+            error: response.ok ? null : { message: result.error ?? 'Não foi possível atualizar a proposta.', code: String(response.status) },
+        };
     });
 }
